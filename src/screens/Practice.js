@@ -253,7 +253,6 @@ function PracticeGame({ game }) {
             Guess
           </Button>
         </form>
-        {misses.length > 0 && <p className="practice-hint">💡 Hint: {game.hint}</p>}
       </div>
       <div className="spacer" />
     </Screen>
