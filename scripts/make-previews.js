@@ -74,7 +74,7 @@ window.draw = async (n, b64, date) => {
   g.fillStyle = '#ffd84d'; g.font = '800 34px ' + F; g.fillText(date.toUpperCase(), 72, 112);
   g.fillStyle = '#fff4dc'; g.font = '800 150px ' + F; g.fillText('#' + n, 64, 262); const w = g.measureText('#' + n).width; g.fillStyle = 'rgba(255,244,220,0.62)'; g.font = '800 40px ' + F; g.fillText('YELNATS DAILY', 64 + w + 28, 250);
   g.fillStyle = '#fff4dc'; g.font = '800 64px ' + F; g.fillText('Can you decode it?', 72, 352);
-  g.fillStyle = 'rgba(255,244,220,0.62)'; g.font = '600 34px ' + F; g.fillText('Say it backwards. Hear it forwards. 🔊', 72, 410);
+  g.fillStyle = 'rgba(255,244,220,0.62)'; g.font = '600 34px ' + F + ', "Noto Color Emoji"'; g.fillText('Say it backwards. Hear it forwards. 🔊', 72, 410);
   // waveform card
   const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   g.fillStyle = '#15493a'; rr(64, 450, 1072, 130, 32); g.fill();
