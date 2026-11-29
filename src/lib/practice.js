@@ -2,7 +2,7 @@
 // public/practice/<n>-puzzle.mp3 (reversed) and <n>-answer.mp3. Nothing here counts
 // towards the daily streak.
 export const PRACTICE = [
-  { n: 1, phrase: 'cupcake', hint: 'A small sweet treat with frosting on top.', coach: 'full' },
+  { n: 1, phrase: 'pizza', hint: 'A food that comes in slices.', coach: 'full' },
   { n: 2, phrase: 'good dog', hint: 'Two words. Something you’d say to a pet.', coach: 'some' },
   { n: 3, phrase: 'rubber duck', hint: 'Two words. A bath-time toy.', coach: 'none' },
 ];
