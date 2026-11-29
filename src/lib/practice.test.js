@@ -9,7 +9,7 @@ test('coach steps: listen -> mimic -> stop -> hear, once', () => {
 });
 
 test('practice answers are forgiving', () => {
-  expect(isCorrect('Pizza!', 'pizza')).toBe(true);
+  expect(isCorrect('Cat!', 'cat')).toBe(true);
   expect(isCorrect('rubber duk', 'rubber duck')).toBe(true);
   expect(isCorrect('good god', 'good dog')).toBe(false);
 });
