@@ -33,8 +33,9 @@ export async function drawShareImage(result) {
     if (document.fonts && document.fonts.load) {
       await Promise.all([document.fonts.load(`800 100px ${FONT}`), document.fonts.load(`700 40px ${FONT}`)]);
     }
+    // result.story: tall 9:16 for Instagram/Snapchat stories (the same card, centred).
     const W = 1080;
-    const H = 1350;
+    const H = result.story ? 1920 : 1350;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -42,6 +43,12 @@ export async function drawShareImage(result) {
 
     g.fillStyle = C.bg;
     g.fillRect(0, 0, W, H);
+    if (result.story) {
+      // Centre the card in the tall frame, a little bigger so it fills a phone screen.
+      const k = 1.12;
+      g.translate((W - W * k) / 2, (1920 - 1350 * k) / 2);
+      g.scale(k, k);
+    }
 
     // Header
     g.fillStyle = C.cream;

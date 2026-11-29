@@ -24,7 +24,6 @@ import {
   updatePuzzleState,
   longDate,
 } from '../lib/daily';
-import { shareLink } from '../lib/share';
 import { drawShareImage } from '../lib/shareImage';
 import { listMimics, saveMimic } from '../lib/mimicStore';
 import { stopShared, unlockAudio } from '../audio/context';
@@ -45,7 +44,7 @@ import { MicTipCard, MicTipPopup } from '../ui/MicTip';
 import { shouldPopMicTip, shouldShowMicCard } from '../lib/micTip';
 import DailyHowTo from '../ui/DailyHowTo';
 import PastPuzzles from '../ui/PastPuzzles';
-import PuzzleVideo, { canMakeVideo } from '../ui/PuzzleVideo';
+import StorySheet from '../ui/StorySheet';
 import StatsSheet from '../ui/StatsSheet';
 import './screens.css';
 import './Daily.css';
@@ -587,8 +586,7 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
   const [showMimics, setShowMimics] = useState(false);
   const [image, setImage] = useState(null);
   const [micTip, setMicTip] = useState(() => shouldShowMicCard(n));
-  const [videoOk] = useState(() => canMakeVideo());
-  const [videoError, setVideoError] = useState(null);
+  const [storyOpen, setStoryOpen] = useState(false);
   const total = triesUsed(state);
   const rated = rating(state);
   const answerVoice = state.voice || voice;
@@ -603,6 +601,7 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
   useEffect(() => {
     let cancelled = false;
     drawShareImage({
+      story: true,
       number: n,
       date: longDate(puzzle.date),
       score: score(state),
@@ -615,17 +614,31 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
       actions,
       streak: days,
     }).then((blob) => {
-      if (!cancelled && blob) setImage(new File([blob], `yelnats-daily-${n}.png`, { type: 'image/png' }));
+      if (!cancelled && blob) setImage(new File([blob], `yelnats-${n}.png`, { type: 'image/png' }));
     });
     return () => {
       cancelled = true;
     };
   }, [n, state, total, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function share() {
-    const r = await shareLink(link, text.replace(`\n${link}`, ''), { copyText: text, file: image });
-    track('share', { puzzle: n, result: r, method: image ? 'image' : 'text', solved: !!state.solved });
-    setStatus({ shared: 'Shared!', copied: 'Result copied. Paste it anywhere.', failed: "Couldn't share this time." }[r] || null);
+  // Send to friends: just the link. Its preview card is the brag (/p/<n>-<rating>), so it
+  // arrives as one tappable bubble instead of image + text + link card.
+  const bragLink = `${SITE}/p/${n}-${rated.key}`;
+  async function sendToFriends() {
+    let r = 'failed';
+    try {
+      if (navigator.share) {
+        await navigator.share({ url: bragLink });
+        r = 'shared';
+      } else {
+        await navigator.clipboard.writeText(`${text.replace(link, '').trim()}\n${bragLink}`);
+        r = 'copied';
+      }
+    } catch (e) {
+      r = e && e.name === 'AbortError' ? 'cancelled' : 'failed';
+    }
+    track('share', { puzzle: n, result: r, method: 'link', solved: !!state.solved });
+    setStatus({ shared: 'Sent!', copied: 'Copied. Paste it anywhere.', failed: "Couldn't share this time." }[r] || null);
   }
 
   return (
@@ -674,36 +687,41 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
       {IS_ADMIN && <AdminReview n={n} state={state} />}
       {!IS_ADMIN && (
         <>
-          {/* Bragging: one row, two ways (image card or video). */}
-          <div className={'brag-row' + (videoOk ? '' : ' single')}>
-            <button className="btn btn-primary brag-btn" onClick={share}>
-              🖼 Brag with an image
+          {/* Bragging, by where it's going: the group chat (one tap) or a story. */}
+          <div className="brag-row">
+            <button className="btn btn-primary brag-btn" onClick={sendToFriends}>
+              💬 Send to friends
             </button>
-            {videoOk && (
-              <PuzzleVideo
-                url={puzzle.audio[puzzle.audio[voice] ? voice : Object.keys(puzzle.audio)[0]]}
-                n={n}
-                date={puzzle.date}
-                mimic={mimics.length ? mimics[mimics.length - 1].blob : null}
-                result={{
-                  tries: total,
-                  used: total,
-                  failed: !!state.failed,
-                  mindReader: isMindReader(state),
-                  actions,
-                  streak: days,
-                  rating: rated,
-                }}
-                onError={setVideoError}
-              />
-            )}
+            <button className="btn btn-ghost brag-btn" onClick={() => setStoryOpen(true)}>
+              📲 Post to your story
+            </button>
           </div>
           {status && (
             <p className="muted center" style={{ marginTop: 8 }}>
               {status}
             </p>
           )}
-          {videoError && <p className="pvideo-err">{videoError}</p>}
+          <StorySheet
+            open={storyOpen}
+            onClose={() => setStoryOpen(false)}
+            image={image}
+            n={n}
+            video={{
+              url: puzzle.audio[puzzle.audio[voice] ? voice : Object.keys(puzzle.audio)[0]],
+              n,
+              date: puzzle.date,
+              mimic: mimics.length ? mimics[mimics.length - 1].blob : null,
+              result: {
+                tries: total,
+                used: total,
+                failed: !!state.failed,
+                mindReader: isMindReader(state),
+                actions,
+                streak: days,
+                rating: rated,
+              },
+            }}
+          />
           {archive ? (
             <p className="next-puzzle">
               {state.failed ? 'Out of tries. ' : ''}
