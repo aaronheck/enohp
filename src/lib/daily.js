@@ -80,11 +80,11 @@ const RATINGS = { 1: ['🤯', 'Genius'], 2: ['🔥', 'Brilliant'], 3: ['💪', '
  * { emoji, word, line } e.g. 🔥 Brilliant / "Solved in 2 tries".
  */
 export function rating(state) {
-  if (state.failed) return { key: 'stumped', emoji: '😵', word: 'Stumped', line: 'Out of tries' };
-  if (isMindReader(state)) return { key: 'mindreader', emoji: '🤯', word: 'Mind reader', line: 'First guess, no mimic' };
+  if (state.failed) return { emoji: '😵', word: 'Stumped', line: 'Out of tries' };
+  if (isMindReader(state)) return { emoji: '🤯', word: 'Mind reader', line: 'First guess, no mimic' };
   const t = triesUsed(state);
   const [emoji, word] = RATINGS[t] || ['✅', 'Solved'];
-  return { key: word.replace(/[^a-z]/gi, '').toLowerCase(), emoji, word, line: `Solved in ${plural(t, 'try')}` };
+  return { emoji, word, line: `Solved in ${plural(t, 'try')}` };
 }
 
 /** Colour for the tries dots: 'good' (green, 3 or fewer), 'ok' (yellow, 4-5), 'bad' (red, out of tries). */
