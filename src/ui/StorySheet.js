@@ -3,6 +3,7 @@ import { fetchRecording } from '../api/client';
 import { unlockAudio } from '../audio/context';
 import { canMakeVideo, makePuzzleVideo } from '../lib/puzzleVideo';
 import { track } from '../lib/analytics';
+import { API_BASE } from '../api/client';
 import { reportError } from '../lib/errors';
 import './HowToPlaySheet.css';
 import './StorySheet.css';
@@ -45,6 +46,8 @@ export default function StorySheet({ open, onClose, image, video, n }) {
       const made = await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, onProgress: setMaking });
       // Which way it was built (WebCodecs MP4 or live recording), to debug phones.
       track('share', { puzzle: n, method: 'video-built', ...(made.buildInfo || {}), bytes: made.size });
+      // Local test site only: send a copy to the Pi so a phone's video can be inspected.
+      if (API_BASE === '/mock-api') fetch(`${API_BASE}/debug-video`, { method: 'POST', headers: { 'Content-Type': made.type }, body: made }).catch(() => {});
       setVideoFile(made);
     } catch (e) {
       reportError('crash', { msg: e && e.message, err: e && e.name, where: 'puzzle-video' });

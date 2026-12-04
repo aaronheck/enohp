@@ -224,7 +224,15 @@ async function mixAudio(clips, total, rate = RATE) {
   return ctx.startRendering();
 }
 
-/** H.264 video + AAC (or Opus) audio in an MP4 with a proper length, via WebCodecs. */
+/** The 2-byte AAC-LC AudioSpecificConfig for a sample rate and channel count. */
+export function aacConfig(sampleRate, channels) {
+  const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  const idx = rates.indexOf(sampleRate);
+  const v = (2 << 11) | ((idx < 0 ? 3 : idx) << 7) | (channels << 3); // object type 2 = AAC LC
+  return new Uint8Array([v >> 8, v & 0xff]);
+}
+
+/** H.264 video + AAC audio in an MP4 with a proper length, via WebCodecs. */
 async function encodeMp4({ clips, total, frame, n, onProgress }) {
   if (typeof VideoEncoder === 'undefined' || typeof AudioEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
     throw unsupported('no WebCodecs');
@@ -250,11 +258,20 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   });
   let failed = null;
   let audioChunks = 0;
+  const diag = { desc: 'no meta' };
   const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failed = e) });
   venc.configure({ ...video, avc: { format: 'avc' } });
   const aenc = new AudioEncoder({
     output: (chunk, meta) => {
       audioChunks++;
+      if (meta && meta.decoderConfig) {
+        const d = meta.decoderConfig.description;
+        diag.desc = d ? d.byteLength || d.length || 0 : 'none';
+        // Safari hands over a 39-byte descriptor here instead of the 2-byte AAC setup,
+        // which made the audio undecodable (silent). Always write the standard one.
+        meta = { ...meta, decoderConfig: { ...meta.decoderConfig, description: aacConfig(audio.sampleRate, audio.numberOfChannels) } };
+      }
+      if (audioChunks === 1) diag.firstChunk = chunk.byteLength;
       muxer.addAudioChunk(chunk, meta);
     },
     error: (e) => (failed = e),
@@ -266,6 +283,9 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   const ch = audio.numberOfChannels;
   const mixed = await mixAudio(clips, total, rate);
   const samples = mixed.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += 64) peak = Math.max(peak, Math.abs(samples[i]));
+  diag.peak = Math.round(peak * 1000) / 1000;
   const BLOCK = 1024;
   for (let i = 0; i < samples.length; i += BLOCK) {
     const mono = samples.slice(i, Math.min(samples.length, i + BLOCK));
@@ -301,7 +321,7 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   muxer.finalize();
   if (onProgress) onProgress(1);
   const file = new File([target.buffer], `yelnats-${n}.mp4`, { type: 'video/mp4' });
-  file.buildInfo = { path: 'webcodecs', vcodec: video.codec, acodec: `${audio.codec} ${rate}/${ch}` };
+  file.buildInfo = { path: 'webcodecs', vcodec: video.codec, acodec: `${audio.codec} ${rate}/${ch}`, achunks: audioChunks, adesc: String(diag.desc), afirst: diag.firstChunk || 0, apeak: diag.peak };
   return file;
 }
 
