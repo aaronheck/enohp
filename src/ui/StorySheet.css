@@ -14,3 +14,7 @@
 .story-bar i { display: block; height: 100%; background: var(--butter); transition: width 0.2s linear; }
 .story-note { color: var(--muted); font-size: 13px; text-align: center; }
 .story-err { color: var(--rose); font-size: 13px; text-align: center; word-break: break-word; }
+.story-spoiler { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--bg-raised); border-radius: 14px; padding: 10px 14px; cursor: pointer; box-sizing: border-box; }
+.story-spoiler input { width: 22px; height: 22px; accent-color: var(--butter); flex: none; }
+.story-spoiler b { display: block; font-size: 15px; }
+.story-spoiler em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }

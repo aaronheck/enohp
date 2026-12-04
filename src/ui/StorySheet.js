@@ -19,7 +19,9 @@ export { canMakeVideo };
 export default function StorySheet({ open, onClose, image, video, n }) {
   const videoOk = !!video && canMakeVideo();
   const [kind, setKind] = useState('image');
-  const [videoFile, setVideoFile] = useState(null);
+  const [spoiler, setSpoiler] = useState(false);
+  const [videos, setVideos] = useState({}); // { normal: File, spoiler: File }
+  const videoFile = videos[spoiler ? 'spoiler' : 'normal'] || null;
   const [making, setMaking] = useState(null); // 0..1 while making
   const [status, setStatus] = useState(null);
   const [errMsg, setErrMsg] = useState(null);
@@ -36,19 +38,19 @@ export default function StorySheet({ open, onClose, image, video, n }) {
     setStatus(null);
   }, [open, n]);
 
-  const makeVideo = async () => {
-    if (videoFile || making != null) return;
+  const makeVideo = async (spoil = spoiler) => {
+    if (videos[spoil ? 'spoiler' : 'normal'] || making != null) return;
     unlockAudio();
     setMaking(0);
     setErrMsg(null);
     try {
       const blob = await fetchRecording(video.url, { retries: 1 });
-      const made = await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, onProgress: setMaking });
+      const made = await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, spoiler: spoil, onProgress: setMaking });
       // Which way it was built (WebCodecs MP4 or live recording), to debug phones.
-      track('share', { puzzle: n, method: 'video-built', ...(made.buildInfo || {}), bytes: made.size });
+      track('share', { puzzle: n, method: 'video-built', spoiler: spoil, ...(made.buildInfo || {}), bytes: made.size });
       // Local test site only: send a copy to the Pi so a phone's video can be inspected.
       if (API_BASE === '/mock-api') fetch(`${API_BASE}/debug-video`, { method: 'POST', headers: { 'Content-Type': made.type }, body: made }).catch(() => {});
-      setVideoFile(made);
+      setVideos((v) => ({ ...v, [spoil ? 'spoiler' : 'normal']: made }));
     } catch (e) {
       reportError('crash', { msg: e && e.message, err: e && e.name, where: 'puzzle-video' });
       setErrMsg(`Couldn’t make the video. ${(e && e.name) || 'Error'}: ${(e && e.message) || e}`);
@@ -57,10 +59,17 @@ export default function StorySheet({ open, onClose, image, video, n }) {
     }
   };
 
+  const toggleSpoiler = () => {
+    const next = !spoiler;
+    setSpoiler(next);
+    setStatus(null);
+    makeVideo(next);
+  };
+
   const pick = (k) => {
     setKind(k);
     setStatus(null);
-    if (k === 'video') makeVideo();
+    if (k === 'video') makeVideo(spoiler);
   };
 
   const file = kind === 'video' ? videoFile : image;
@@ -131,6 +140,15 @@ export default function StorySheet({ open, onClose, image, video, n }) {
             </div>
           )}
         </div>
+        {kind === 'video' && (
+          <label className="story-spoiler">
+            <input type="checkbox" checked={spoiler} onChange={toggleSpoiler} disabled={making != null} />
+            <span>
+              <b>Spoiler version</b>
+              <em>2nd play is flipped, so you hear it forwards</em>
+            </span>
+          </label>
+        )}
         <button className="btn btn-primary" onClick={post} disabled={!file}>
           📲 Post
         </button>

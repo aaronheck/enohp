@@ -377,7 +377,14 @@ function tidy(ctx, buffer, maxSeconds = 6) {
  * result: { tries, used, failed, mindReader, actions, streak } for the brag.
  * Resolves to a File (MP4 or WebM).
  */
-export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress }) {
+/** A copy of an AudioBuffer played backwards. */
+function reversed(ctx, buf) {
+  const out = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) out.getChannelData(c).set(Float32Array.from(buf.getChannelData(c)).reverse());
+  return out;
+}
+
+export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, onProgress }) {
   if (!videoMimeTypes().length) throw new Error('This browser can’t make videos.');
   if (document.fonts && document.fonts.load) {
     await Promise.all([document.fonts.load(`800 96px ${FONT}`), document.fonts.load(`600 36px ${FONT}`)]).catch(() => {});
@@ -397,12 +404,14 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress
   // Just the player's own attempt (as recorded, still backwards: no spoiler). If they
   // never mimicked, the puzzle audio stands in so the video isn't silent.
   const only = m || p;
-  // Played twice: once to hear it, once more to try to catch it.
+  // Played twice: once to hear it, once more to try to catch it. Spoiler version: the
+  // second play is flipped, so it comes out forwards and you hear the phrase.
   const d = only.buffer.duration;
   const peaks = peaksOf(only.buffer, 44);
+  const second = spoiler ? { ...only, buffer: reversed(ctx, only.buffer) } : only;
   const clips = [
     { ...only, at: INTRO, d, peaks, color: C.butter },
-    { ...only, at: INTRO + d + GAP, d, peaks, color: C.butter },
+    { ...second, at: INTRO + d + GAP, d, peaks: spoiler ? [...peaks].reverse() : peaks, color: spoiler ? C.sky : C.butter },
   ];
   const end = clips[1].at + clips[1].d;
   const total = end + OUTRO;
