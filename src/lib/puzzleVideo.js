@@ -19,6 +19,7 @@ const C = {
 };
 const FONT = "'Bricolage Grotesque', system-ui, sans-serif";
 const INTRO = 0.9; // seconds before the first listen
+const GAP = 0.6; // between the two plays
 const OUTRO = 1.8;
 const TAIL = 1.0; // extra recorded after the outro, as a safety margin
 
@@ -262,8 +263,14 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress
   // Just the player's own attempt (as recorded, still backwards: no spoiler). If they
   // never mimicked, the puzzle audio stands in so the video isn't silent.
   const only = m || p;
-  const clips = [{ ...only, at: INTRO, d: only.buffer.duration, peaks: peaksOf(only.buffer, 44), color: C.butter }];
-  const end = clips[0].at + clips[0].d;
+  // Played twice: once to hear it, once more to try to catch it.
+  const d = only.buffer.duration;
+  const peaks = peaksOf(only.buffer, 44);
+  const clips = [
+    { ...only, at: INTRO, d, peaks, color: C.butter },
+    { ...only, at: INTRO + d + GAP, d, peaks, color: C.butter },
+  ];
+  const end = clips[1].at + clips[1].d;
   const total = end + OUTRO;
   const dateLabel = date
     ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
