@@ -6,6 +6,7 @@
 import { getAudioContext } from '../audio/context';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { SLOGAN } from './brand';
+import { STYLES } from './videoStyles';
 
 const W = 720;
 const H = 1280;
@@ -294,19 +295,11 @@ async function firstSupported(Encoder, configs) {
   return null;
 }
 
-/** The whole soundtrack, mixed offline: each clip at its time, levelled. */
-async function mixAudio(clips, total, rate = RATE) {
+/** The whole soundtrack, mixed offline (the plan schedules clips and sound effects). */
+async function mixAudio(plan, total, rate = RATE) {
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = new OAC(1, Math.ceil(total * rate), rate);
-  for (const c of clips) {
-    const src = ctx.createBufferSource();
-    src.buffer = c.buffer;
-    const gain = ctx.createGain();
-    gain.gain.value = c.gain;
-    src.connect(gain);
-    gain.connect(ctx.destination);
-    src.start(c.at);
-  }
+  plan.schedule(ctx, ctx.destination, 0);
   return ctx.startRendering();
 }
 
@@ -319,7 +312,7 @@ export function aacConfig(sampleRate, channels) {
 }
 
 /** H.264 video + AAC audio in an MP4 with a proper length, via WebCodecs. */
-async function encodeMp4({ clips, total, frame, n, onProgress }) {
+async function encodeMp4({ plan, total, n, onProgress }) {
   if (typeof VideoEncoder === 'undefined' || typeof AudioEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
     throw unsupported('no WebCodecs');
   }
@@ -367,7 +360,7 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   // Audio first (quick), then the frames.
   const rate = audio.sampleRate;
   const ch = audio.numberOfChannels;
-  const mixed = await mixAudio(clips, total, rate);
+  const mixed = await mixAudio(plan, total, rate);
   const samples = mixed.getChannelData(0);
   let peak = 0;
   for (let i = 0; i < samples.length; i += 64) peak = Math.max(peak, Math.abs(samples[i]));
@@ -393,7 +386,7 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   const frames = Math.ceil(total * FPS);
   for (let i = 0; i < frames; i++) {
     if (failed) throw failed;
-    drawFrame(g, i / FPS, frame);
+    plan.draw(g, i / FPS);
     const vf = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });
     vf.close();
@@ -470,7 +463,7 @@ function reversed(ctx, buf) {
   return out;
 }
 
-export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, onProgress }) {
+export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, style = null, onProgress }) {
   if (!videoMimeTypes().length) throw new Error('This browser can’t make videos.');
   if (document.fonts && document.fonts.load) {
     await Promise.all([document.fonts.load(`800 96px ${FONT}`), document.fonts.load(`600 36px ${FONT}`)]).catch(() => {});
@@ -500,18 +493,38 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
     { ...second, at: INTRO + d + GAP, d, peaks, dir: spoiler ? -1 : 1, color: spoiler ? C.sky : C.butter },
   ];
   const end = clips[1].at + clips[1].d;
-  const total = end + OUTRO;
   const dateLabel = date
     ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
     : null;
   const frame = { n, clips, end, result, dateLabel };
+  // A plan: what to draw at time t, and what to play when. The standard video, or one of
+  // the candidate styles being compared in the video lab.
+  const plan =
+    style && STYLES[style]
+      ? STYLES[style]({ back: only.buffer, fwd: reversed(ctx, only.buffer), gain: only.gain, peaks, d, phrase: result && result.phrase, result, n, dateLabel })
+      : {
+          total: end + OUTRO,
+          draw: (g, t) => drawFrame(g, t, frame),
+          schedule(actx, out, base) {
+            for (const c of clips) {
+              const src = actx.createBufferSource();
+              src.buffer = c.buffer;
+              const gain = actx.createGain();
+              gain.gain.value = c.gain;
+              src.connect(gain);
+              gain.connect(out);
+              src.start(base + c.at);
+            }
+          },
+        };
+  const total = plan.total;
   let whyNot = null;
 
   // Best: build a proper MP4 frame by frame (exact length, plays everywhere, faster than
   // real time). Recording a live canvas (below) is the fallback: on phones it can come out
   // without a length, which Instagram treats as a long "broadcast".
   try {
-    return await encodeMp4({ clips, total, frame, n, onProgress });
+    return await encodeMp4({ plan, total, n, onProgress });
   } catch (e) {
     whyNot = (e && e.message) || String(e);
     if (!(e && e.unsupported)) console.warn('MP4 encode failed, falling back to recording:', e);
@@ -524,7 +537,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   Object.assign(canvas.style, { position: 'fixed', left: '0', bottom: '0', width: '2px', height: '2px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
   document.body.appendChild(canvas);
   const g = canvas.getContext('2d');
-  drawFrame(g, 0, frame);
+  plan.draw(g, 0);
 
   // Audio goes only into the recording (not the speakers).
   const dest = ctx.createMediaStreamDestination();
@@ -560,20 +573,12 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   });
   await new Promise((res) => setTimeout(res, 250));
   const t0 = ctx.currentTime + 0.05;
-  for (const c of clips) {
-    const src = ctx.createBufferSource();
-    src.buffer = c.buffer;
-    const gain = ctx.createGain();
-    gain.gain.value = c.gain;
-    src.connect(gain);
-    gain.connect(dest);
-    src.start(t0 + c.at);
-  }
+  plan.schedule(ctx, dest, t0);
 
   await new Promise((resolve) => {
     const tick = () => {
       const t = ctx.currentTime - t0;
-      drawFrame(g, Math.max(0, t), frame);
+      plan.draw(g, Math.max(0, t));
       if (onProgress) onProgress(Math.min(1, Math.max(0, t / (total + TAIL))));
       // Keep recording the last frame a bit longer: the end of a recording can get clipped.
       if (t >= total + TAIL) return resolve();
