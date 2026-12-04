@@ -45,9 +45,3 @@
 .privacy li { color: var(--cream); line-height: 1.45; font-size: 16px; }
 .privacy li b { color: var(--butter); }
 
-/* ---- TEMPORARY video lab ---- */
-.lab-opt { margin-top: 22px; background: var(--bg-raised); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.lab-opt h2 { font-size: 20px; font-weight: 800; }
-.lab-desc { color: var(--muted); font-size: 14px; line-height: 1.4; }
-.lab-video { width: 70%; align-self: center; aspect-ratio: 9 / 16; border-radius: 16px; background: var(--bg-deep); }
-.lab-err { color: var(--rose); font-size: 13px; }

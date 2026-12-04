@@ -3,7 +3,6 @@ import { fetchRecording } from '../api/client';
 import { unlockAudio } from '../audio/context';
 import { canMakeVideo, makePuzzleVideo } from '../lib/puzzleVideo';
 import { track } from '../lib/analytics';
-import { API_BASE } from '../api/client';
 import { reportError } from '../lib/errors';
 import './HowToPlaySheet.css';
 import './StorySheet.css';
@@ -19,7 +18,7 @@ export { canMakeVideo };
 export default function StorySheet({ open, onClose, image, video, n }) {
   const videoOk = !!video && canMakeVideo();
   const [kind, setKind] = useState('image');
-  const [spoiler, setSpoiler] = useState(false);
+  const [spoiler, setSpoiler] = useState(true); // on by default: hearing it forwards is the fun part
   const [videos, setVideos] = useState({}); // { normal: File, spoiler: File }
   const videoFile = videos[spoiler ? 'spoiler' : 'normal'] || null;
   const [making, setMaking] = useState(null); // 0..1 while making
@@ -45,11 +44,17 @@ export default function StorySheet({ open, onClose, image, video, n }) {
     setErrMsg(null);
     try {
       const blob = await fetchRecording(video.url, { retries: 1 });
-      const made = await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, spoiler: spoil, onProgress: setMaking });
+      const made = await makePuzzleVideo({
+        blob,
+        mimic: video.mimic,
+        n: video.n,
+        date: video.date,
+        result: video.result,
+        spoiler: spoil,
+        onProgress: setMaking,
+      });
       // Which way it was built (WebCodecs MP4 or live recording), to debug phones.
       track('share', { puzzle: n, method: 'video-built', spoiler: spoil, ...(made.buildInfo || {}), bytes: made.size });
-      // Local test site only: send a copy to the Pi so a phone's video can be inspected.
-      if (API_BASE === '/mock-api') fetch(`${API_BASE}/debug-video`, { method: 'POST', headers: { 'Content-Type': made.type }, body: made }).catch(() => {});
       setVideos((v) => ({ ...v, [spoil ? 'spoiler' : 'normal']: made }));
     } catch (e) {
       reportError('crash', { msg: e && e.message, err: e && e.name, where: 'puzzle-video' });
@@ -106,23 +111,43 @@ export default function StorySheet({ open, onClose, image, video, n }) {
   const pct = making != null ? Math.round(making * 100) : null;
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet story-sheet" role="dialog" aria-modal="true" aria-label="Post to your story" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="sheet story-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Post to your story"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button className="story-close" onClick={onClose} aria-label="Close">
           ✕
         </button>
         {videoOk && (
           <div className="story-switch" role="tablist">
-            <button role="tab" aria-selected={kind === 'image'} className={kind === 'image' ? 'on' : ''} onClick={() => pick('image')}>
+            <button
+              role="tab"
+              aria-selected={kind === 'image'}
+              className={kind === 'image' ? 'on' : ''}
+              onClick={() => pick('image')}
+            >
               🖼 Image
             </button>
-            <button role="tab" aria-selected={kind === 'video'} className={kind === 'video' ? 'on' : ''} onClick={() => pick('video')}>
+            <button
+              role="tab"
+              aria-selected={kind === 'video'}
+              className={kind === 'video' ? 'on' : ''}
+              onClick={() => pick('video')}
+            >
               🎬 Video
             </button>
           </div>
         )}
         <div className="story-preview">
           {kind === 'image' ? (
-            urls.image ? <img src={urls.image} alt="Your result, as a story" /> : <div className="story-making">Drawing…</div>
+            urls.image ? (
+              <img src={urls.image} alt="Your result, as a story" />
+            ) : (
+              <div className="story-making">Drawing…</div>
+            )
           ) : urls.video ? (
             <video src={urls.video} controls playsInline autoPlay />
           ) : (

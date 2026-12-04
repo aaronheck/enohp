@@ -6,7 +6,6 @@
 import { getAudioContext } from '../audio/context';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { SLOGAN } from './brand';
-import { STYLES, phraseText } from './videoStyles';
 
 const W = 720;
 const H = 1280;
@@ -78,13 +77,14 @@ export function bragFor(r) {
   if (!r) return { headline: 'Can you decode this?', dare: `${SLOGAN} 🔊` };
   if (r.failed) return { headline: 'This one beat me 😵', dare: 'Think you can crack it? 🔊' };
   if (r.mindReader) return { headline: 'First try. No mimic. 🤯', dare: 'Mind reader. Beat that. 🔊' };
-  const line = {
-    1: 'I got it in 1! 🤯',
-    2: 'I got it in 2! 🔥',
-    3: 'I got it in 3! 💪',
-    4: 'Got it in 4! 😎',
-    5: 'Clutch: got it in 5! 😮‍💨',
-  }[r.tries] || `I got it in ${r.tries}!`;
+  const line =
+    {
+      1: 'I got it in 1! 🤯',
+      2: 'I got it in 2! 🔥',
+      3: 'I got it in 3! 💪',
+      4: 'Got it in 4! 😎',
+      5: 'Clutch: got it in 5! 😮‍💨',
+    }[r.tries] || `I got it in ${r.tries}!`;
   return { headline: line, dare: r.tries <= 2 ? 'Bet you can’t beat that. 🔊' : 'Can you beat that? 🔊' };
 }
 
@@ -136,7 +136,7 @@ function drawRewind(g, x, y, r, alpha) {
   g.restore();
 }
 
-function drawMain(g, t, { n, clips, end, result, dateLabel, showText }) {
+function drawMain(g, t, { n, clips, end, result, dateLabel }) {
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const brag = bragFor(result);
 
@@ -165,19 +165,9 @@ function drawMain(g, t, { n, clips, end, result, dateLabel, showText }) {
     g.restore();
   }
 
-  // The phrase as text (spoiler version, optional): scrambled while it plays backwards,
-  // the letters land in the gap, then each word lights up as it's heard forwards.
-  const withText = showText && result && result.phrase && clips[1] && clips[1].dir === -1;
-  if (withText) {
-    const [a, b] = clips;
-    const resolve = t < a.at + a.d ? 0 : Math.min(1, Math.max(0, (t - a.at - a.d) / Math.max(0.3, b.at - a.at - a.d)));
-    const lit = t < b.at ? 0 : Math.min(1, (t - b.at) / b.d);
-    phraseText(g, result.phrase, 640, t, { resolve, lit, size: 54 });
-  }
-
   // Waveform card
-  const cardY = withText ? 680 : result ? 600 : 580;
-  const cardH = withText ? 280 : result ? 330 : 360;
+  const cardY = result ? 600 : 580;
+  const cardH = result ? 330 : 360;
   g.fillStyle = C.raised;
   roundRect(g, 48, cardY, W - 96, cardH, 40);
   g.fill();
@@ -328,11 +318,18 @@ async function encodeMp4({ plan, total, n, onProgress }) {
   }
   const video = await firstSupported(
     VideoEncoder,
-    ['avc1.4d0028', 'avc1.42001f', 'avc1.640028'].map((codec) => ({ codec, width: W, height: H, bitrate: 2500000, framerate: FPS }))
+    ['avc1.4d0028', 'avc1.42001f', 'avc1.640028'].map((codec) => ({
+      codec,
+      width: W,
+      height: H,
+      bitrate: 2500000,
+      framerate: FPS,
+    })),
   );
   // AAC only: it's what phones and Instagram play. (Opus in an MP4 plays silent on iPhone.)
   const aacConfigs = [];
-  for (const sampleRate of [48000, 44100]) for (const numberOfChannels of [1, 2]) aacConfigs.push({ codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 128000 });
+  for (const sampleRate of [48000, 44100])
+    for (const numberOfChannels of [1, 2]) aacConfigs.push({ codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 128000 });
   const audio = await firstSupported(AudioEncoder, aacConfigs);
   if (!video) throw unsupported('no H.264 encoder');
   if (!audio) throw unsupported('no AAC encoder');
@@ -358,7 +355,10 @@ async function encodeMp4({ plan, total, n, onProgress }) {
         diag.desc = d ? d.byteLength || d.length || 0 : 'none';
         // Safari hands over a 39-byte descriptor here instead of the 2-byte AAC setup,
         // which made the audio undecodable (silent). Always write the standard one.
-        meta = { ...meta, decoderConfig: { ...meta.decoderConfig, description: aacConfig(audio.sampleRate, audio.numberOfChannels) } };
+        meta = {
+          ...meta,
+          decoderConfig: { ...meta.decoderConfig, description: aacConfig(audio.sampleRate, audio.numberOfChannels) },
+        };
       }
       if (audioChunks === 1) diag.firstChunk = chunk.byteLength;
       muxer.addAudioChunk(chunk, meta);
@@ -384,7 +384,14 @@ async function encodeMp4({ plan, total, n, onProgress }) {
       data.set(mono, 0);
       data.set(mono, mono.length);
     }
-    const ad = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: mono.length, numberOfChannels: ch, timestamp: Math.round((i / rate) * 1e6), data });
+    const ad = new AudioData({
+      format: 'f32-planar',
+      sampleRate: rate,
+      numberOfFrames: mono.length,
+      numberOfChannels: ch,
+      timestamp: Math.round((i / rate) * 1e6),
+      data,
+    });
     aenc.encode(ad);
     ad.close();
   }
@@ -410,7 +417,15 @@ async function encodeMp4({ plan, total, n, onProgress }) {
   muxer.finalize();
   if (onProgress) onProgress(1);
   const file = new File([target.buffer], `yelnats-${n}.mp4`, { type: 'video/mp4' });
-  file.buildInfo = { path: 'webcodecs', vcodec: video.codec, acodec: `${audio.codec} ${rate}/${ch}`, achunks: audioChunks, adesc: String(diag.desc), afirst: diag.firstChunk || 0, apeak: diag.peak };
+  file.buildInfo = {
+    path: 'webcodecs',
+    vcodec: video.codec,
+    acodec: `${audio.codec} ${rate}/${ch}`,
+    achunks: audioChunks,
+    adesc: String(diag.desc),
+    afirst: diag.firstChunk || 0,
+    apeak: diag.peak,
+  };
   return file;
 }
 
@@ -473,7 +488,7 @@ function reversed(ctx, buf) {
   return out;
 }
 
-export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, showText = false, style = null, onProgress }) {
+export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, onProgress }) {
   if (!videoMimeTypes().length) throw new Error('This browser can’t make videos.');
   if (document.fonts && document.fonts.load) {
     await Promise.all([document.fonts.load(`800 96px ${FONT}`), document.fonts.load(`600 36px ${FONT}`)]).catch(() => {});
@@ -504,29 +519,27 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   ];
   const end = clips[1].at + clips[1].d;
   const dateLabel = date
-    ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
+    ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(
+        new Date(`${date}T12:00:00Z`),
+      )
     : null;
-  const frame = { n, clips, end, result, dateLabel, showText };
-  // A plan: what to draw at time t, and what to play when. The standard video, or one of
-  // the candidate styles being compared in the video lab.
-  const plan =
-    style && STYLES[style]
-      ? STYLES[style]({ back: only.buffer, fwd: reversed(ctx, only.buffer), gain: only.gain, peaks, d, phrase: result && result.phrase, result, n, dateLabel })
-      : {
-          total: end + OUTRO,
-          draw: (g, t) => drawFrame(g, t, frame),
-          schedule(actx, out, base) {
-            for (const c of clips) {
-              const src = actx.createBufferSource();
-              src.buffer = c.buffer;
-              const gain = actx.createGain();
-              gain.gain.value = c.gain;
-              src.connect(gain);
-              gain.connect(out);
-              src.start(base + c.at);
-            }
-          },
-        };
+  const frame = { n, clips, end, result, dateLabel };
+  // A plan: what to draw at time t, and what to play when.
+  const plan = {
+    total: end + OUTRO,
+    draw: (g, t) => drawFrame(g, t, frame),
+    schedule(actx, out, base) {
+      for (const c of clips) {
+        const src = actx.createBufferSource();
+        src.buffer = c.buffer;
+        const gain = actx.createGain();
+        gain.gain.value = c.gain;
+        src.connect(gain);
+        gain.connect(out);
+        src.start(base + c.at);
+      }
+    },
+  };
   const total = plan.total;
   let whyNot = null;
 
@@ -544,14 +557,26 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   canvas.width = W;
   canvas.height = H;
   // Safari only produces frames from a canvas that's in the page: add it, invisibly.
-  Object.assign(canvas.style, { position: 'fixed', left: '0', bottom: '0', width: '2px', height: '2px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
+  Object.assign(canvas.style, {
+    position: 'fixed',
+    left: '0',
+    bottom: '0',
+    width: '2px',
+    height: '2px',
+    opacity: '0.01',
+    pointerEvents: 'none',
+    zIndex: '-1',
+  });
   document.body.appendChild(canvas);
   const g = canvas.getContext('2d');
   plan.draw(g, 0);
 
   // Audio goes only into the recording (not the speakers).
   const dest = ctx.createMediaStreamDestination();
-  const stream = await step('capture', () => new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]));
+  const stream = await step(
+    'capture',
+    () => new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]),
+  );
   // Some browsers claim a format and then refuse it: try each until one starts.
   let recorder = null;
   let mimeType = null;
@@ -570,7 +595,9 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   }
   if (!recorder) {
     canvas.remove();
-    throw Object.assign(new Error(`start recorder: ${(lastErr && lastErr.message) || 'no format worked'}`), { name: (lastErr && lastErr.name) || 'Error' });
+    throw Object.assign(new Error(`start recorder: ${(lastErr && lastErr.message) || 'no format worked'}`), {
+      name: (lastErr && lastErr.name) || 'Error',
+    });
   }
   const chunks = [];
   recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
@@ -606,6 +633,10 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   const type = (recorder.mimeType || mimeType).split(';')[0] || 'video/mp4';
   const ext = type === 'video/mp4' ? 'mp4' : 'webm';
   const file = new File(chunks, `yelnats-${n}.${ext}`, { type });
-  file.buildInfo = { path: 'recorder', mime: (recorder.mimeType || mimeType).slice(0, 60), why: String(whyNot || '').slice(0, 80) };
+  file.buildInfo = {
+    path: 'recorder',
+    mime: (recorder.mimeType || mimeType).slice(0, 60),
+    why: String(whyNot || '').slice(0, 80),
+  };
   return file;
 }

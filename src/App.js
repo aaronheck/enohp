@@ -10,7 +10,6 @@ import HowToPlay from './screens/HowToPlay';
 import Practice from './screens/Practice';
 import InAppBanner from './ui/InAppBanner';
 import Privacy from './screens/Privacy';
-import VideoLab from './screens/VideoLab';
 import AdminList from './screens/AdminList';
 import { IS_ADMIN } from './lib/admin';
 
@@ -39,8 +38,6 @@ export default function App() {
         <Route path="puzzle/:n" element={<Daily />} />
         <Route path="past" element={<PastScreen />} />
         <Route path="privacy" element={<Privacy />} />
-        {/* TEMPORARY: compare story-video styles (local test site only). */}
-        {process.env.REACT_APP_API_BASE === '/mock-api' && <Route path="video-lab" element={<VideoLab />} />}
         <Route path="friends" element={<Home />} />
         <Route path="game" element={<Turn />} />
         <Route path="recap" element={<Recap />} />

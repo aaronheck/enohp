@@ -97,16 +97,6 @@ async function handle(req, res) {
       return send(res, 200, { url: `${PREFIX}/files/${key}.wav`, key });
     }
     // Analytics: keep the last few hundred events in memory (GET to inspect them).
-    // Local testing only: the site sends a copy of each brag video it builds, to inspect
-    // on the Pi (saved to ~/yelnats-tools/view/debug-video-<time>.mp4).
-    if (path === '/debug-video' && req.method === 'POST') {
-      const buf = await readBody(req, 20 * 1024 * 1024);
-      const dir = nodePath.join(process.env.HOME, 'yelnats-tools', 'view');
-      fs.mkdirSync(dir, { recursive: true });
-      const name = `debug-video-${Date.now()}.${(req.headers['content-type'] || '').includes('webm') ? 'webm' : 'mp4'}`;
-      fs.writeFileSync(nodePath.join(dir, name), buf);
-      return send(res, 200, { saved: name });
-    }
     if (path === '/events' && req.method === 'POST') {
       try {
         const body = JSON.parse((await readBody(req, 64 * 1024)).toString() || '{}');
