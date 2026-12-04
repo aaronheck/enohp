@@ -6,7 +6,7 @@
 import { getAudioContext } from '../audio/context';
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { SLOGAN } from './brand';
-import { STYLES } from './videoStyles';
+import { STYLES, phraseText } from './videoStyles';
 
 const W = 720;
 const H = 1280;
@@ -136,7 +136,7 @@ function drawRewind(g, x, y, r, alpha) {
   g.restore();
 }
 
-function drawMain(g, t, { n, clips, end, result, dateLabel }) {
+function drawMain(g, t, { n, clips, end, result, dateLabel, showText }) {
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const brag = bragFor(result);
 
@@ -165,9 +165,19 @@ function drawMain(g, t, { n, clips, end, result, dateLabel }) {
     g.restore();
   }
 
+  // The phrase as text (spoiler version, optional): scrambled while it plays backwards,
+  // the letters land in the gap, then each word lights up as it's heard forwards.
+  const withText = showText && result && result.phrase && clips[1] && clips[1].dir === -1;
+  if (withText) {
+    const [a, b] = clips;
+    const resolve = t < a.at + a.d ? 0 : Math.min(1, Math.max(0, (t - a.at - a.d) / Math.max(0.3, b.at - a.at - a.d)));
+    const lit = t < b.at ? 0 : Math.min(1, (t - b.at) / b.d);
+    phraseText(g, result.phrase, 640, t, { resolve, lit, size: 54 });
+  }
+
   // Waveform card
-  const cardY = result ? 600 : 580;
-  const cardH = result ? 330 : 360;
+  const cardY = withText ? 680 : result ? 600 : 580;
+  const cardH = withText ? 280 : result ? 330 : 360;
   g.fillStyle = C.raised;
   roundRect(g, 48, cardY, W - 96, cardH, 40);
   g.fill();
@@ -463,7 +473,7 @@ function reversed(ctx, buf) {
   return out;
 }
 
-export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, style = null, onProgress }) {
+export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = false, showText = false, style = null, onProgress }) {
   if (!videoMimeTypes().length) throw new Error('This browser can’t make videos.');
   if (document.fonts && document.fonts.load) {
     await Promise.all([document.fonts.load(`800 96px ${FONT}`), document.fonts.load(`600 36px ${FONT}`)]).catch(() => {});
@@ -496,7 +506,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   const dateLabel = date
     ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
     : null;
-  const frame = { n, clips, end, result, dateLabel };
+  const frame = { n, clips, end, result, dateLabel, showText };
   // A plan: what to draw at time t, and what to play when. The standard video, or one of
   // the candidate styles being compared in the video lab.
   const plan =

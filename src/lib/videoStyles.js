@@ -136,7 +136,7 @@ function chip(g, str, cy, { alpha = 1, scale = 1 } = {}) {
 
 const SCRAMBLE = 'ABCDEFGHIJKLMNOPRSTUVWYZ';
 /** The phrase as big text: scrambled (spinning letters) until `resolve`, then each letter lands; words light up with `lit` (0..1). */
-function phraseText(g, phrase, cy, t, { resolve = 0, lit = 0, alpha = 1, size = 62 }) {
+export function phraseText(g, phrase, cy, t, { resolve = 0, lit = 0, alpha = 1, size = 62 }) {
   if (!phrase) return;
   const up = phrase.toUpperCase();
   const chars = [...up];

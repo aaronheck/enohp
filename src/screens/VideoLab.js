@@ -49,7 +49,7 @@ export default function VideoLab() {
     try {
       const url = src.puzzle.audio[Object.keys(src.puzzle.audio)[0]];
       const blob = await fetchRecording(url, { retries: 1 });
-      const f = await makePuzzleVideo({ blob, mimic: src.mimic, n: src.n, date: src.puzzle.date, result: src.result, spoiler: true, style: opt.style, onProgress: (p) => setBusy((b) => ({ ...b, [opt.id]: p })) });
+      const f = await makePuzzleVideo({ blob, mimic: src.mimic, n: src.n, date: src.puzzle.date, result: src.result, spoiler: true, showText: !!opt.showText, onProgress: (p) => setBusy((b) => ({ ...b, [opt.id]: p })) });
       setVideos((v) => ({ ...v, [opt.id]: URL.createObjectURL(f) }));
     } catch (e) {
       setVideos((v) => ({ ...v, [opt.id]: 'error:' + e.message }));
