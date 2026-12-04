@@ -263,15 +263,14 @@ function drawFrame(g, t, frame) {
   g.fillStyle = C.bg;
   g.fillRect(0, 0, W, H);
   const at = t - frame.end - SCENE_AT;
-  // One after the other, never overlapping: the brag glides up and out (first ~half),
+  // One after the other, never overlapping: the brag fades out (first ~half),
   // then the end card fades in; the site button glides into place across the whole change.
   const out = smooth(at / (SCENE_LEN * 0.5));
   const inn = smooth((at - SCENE_LEN * 0.45) / (SCENE_LEN * 0.55));
   const move = smooth(at / SCENE_LEN);
   if (out < 1) {
     g.save();
-    g.globalAlpha = 1 - out;
-    g.translate(0, -out * 220);
+    g.globalAlpha = 1 - out; // fades out in place
     drawMain(g, t, frame);
     g.restore();
   }
