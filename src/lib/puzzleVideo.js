@@ -22,7 +22,7 @@ const C = {
 const FONT = "'Bricolage Grotesque', system-ui, sans-serif";
 const INTRO = 0.9; // seconds before the first listen
 const GAP = 0.8; // between the two plays (room for the ⏪ in the spoiler version)
-const OUTRO = 1.8;
+const OUTRO = 3.2; // scene change + end card
 const TAIL = 1.0; // extra recorded after the outro, as a safety margin
 
 /** Can this browser make the video at all? */
@@ -135,12 +135,9 @@ function drawRewind(g, x, y, r, alpha) {
   g.restore();
 }
 
-function drawFrame(g, t, { n, clips, end, result, dateLabel }) {
+function drawMain(g, t, { n, clips, end, result, dateLabel }) {
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const brag = bragFor(result);
-
-  g.fillStyle = C.bg;
-  g.fillRect(0, 0, W, H);
 
   // Header: the brag
   const inA = ease(t / 0.5);
@@ -210,22 +207,77 @@ function drawFrame(g, t, { n, clips, end, result, dateLabel }) {
     if (back && t >= clip.at && t < end + 0.2) drawRewind(g, 48 + 46, cardY + 44, 22, 0.9);
   }
 
-  // Footer / outro
-  const outA = ease((t - end) / 0.5);
+  // Slogan under the waveform while it plays.
   g.textAlign = 'center';
-  g.globalAlpha = 1 - outA * 0.0;
   g.fillStyle = C.muted;
   g.font = `600 34px ${FONT}`;
   g.fillText(SLOGAN, W / 2, 1050);
-  g.globalAlpha = 0.55 + 0.45 * outA;
+  g.textAlign = 'left';
+}
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (x) => {
+  const k = Math.min(1, Math.max(0, x));
+  return k * k * (3 - 2 * k); // ease in-out
+};
+
+/** The site button: drawn on its own so it can glide from the footer to the end card. */
+function drawSiteButton(g, cy, scale, alpha) {
+  const w = (W - 192) * scale;
+  const h = 104 * scale;
+  g.save();
+  g.globalAlpha = alpha;
   g.fillStyle = C.butter;
-  roundRect(g, 96, 1100, W - 192, 104, 52);
+  roundRect(g, W / 2 - w / 2, cy - h / 2, w, h, h / 2);
   g.fill();
   g.fillStyle = C.deep;
-  g.font = `800 44px ${FONT}`;
-  g.fillText('yelnatsgame.com', W / 2, 1167);
-  g.globalAlpha = 1;
-  g.textAlign = 'left';
+  g.font = `800 ${Math.round(44 * scale)}px ${FONT}`;
+  g.textAlign = 'center';
+  g.fillText('yelnatsgame.com', W / 2, cy + 15 * scale);
+  g.restore();
+}
+
+/** End card: just the game. Yelnats, the slogan, "a new puzzle every day". */
+function drawEnd(g, k) {
+  const rise = (1 - k) * 60;
+  g.save();
+  g.globalAlpha = k;
+  g.textAlign = 'center';
+  g.fillStyle = C.cream;
+  g.font = `800 132px ${FONT}`;
+  g.fillText('Yelnats', W / 2, 470 + rise);
+  g.fillStyle = C.butter;
+  g.font = `800 46px ${FONT}`;
+  g.fillText('Say it backwards.', W / 2, 580 + rise);
+  g.fillText('Hear it forwards.', W / 2, 638 + rise);
+  g.fillStyle = C.muted;
+  g.font = `600 32px ${FONT}`;
+  g.fillText('A new puzzle every day', W / 2, 716 + rise);
+  g.restore();
+}
+
+const SCENE_AT = 0.2; // seconds after the last play before the scene changes
+const SCENE_LEN = 1.0; // how long the change takes
+
+function drawFrame(g, t, frame) {
+  g.fillStyle = C.bg;
+  g.fillRect(0, 0, W, H);
+  const at = t - frame.end - SCENE_AT;
+  // One after the other, never overlapping: the brag glides up and out (first ~half),
+  // then the end card fades in; the site button glides into place across the whole change.
+  const out = smooth(at / (SCENE_LEN * 0.5));
+  const inn = smooth((at - SCENE_LEN * 0.45) / (SCENE_LEN * 0.55));
+  const move = smooth(at / SCENE_LEN);
+  if (out < 1) {
+    g.save();
+    g.globalAlpha = 1 - out;
+    g.translate(0, -out * 220);
+    drawMain(g, t, frame);
+    g.restore();
+  }
+  if (inn > 0) drawEnd(g, inn);
+  const inA = Math.min(1, t / 0.5);
+  drawSiteButton(g, lerp(1152, 860, move), lerp(1, 1.12, move), inA * lerp(0.55, 1, move));
 }
 
 const FPS = 30;
