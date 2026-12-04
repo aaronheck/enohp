@@ -21,7 +21,7 @@ const C = {
 };
 const FONT = "'Bricolage Grotesque', system-ui, sans-serif";
 const INTRO = 0.9; // seconds before the first listen
-const GAP = 0.6; // between the two plays
+const GAP = 0.8; // between the two plays (room for the ⏪ in the spoiler version)
 const OUTRO = 1.8;
 const TAIL = 1.0; // extra recorded after the outro, as a safety margin
 
@@ -114,6 +114,27 @@ function drawScorecard(g, x, y, w, h, r) {
   g.textAlign = 'left';
 }
 
+/** ⏪ drawn with shapes (no emoji font needed): a dark disc with two left-pointing triangles. */
+function drawRewind(g, x, y, r, alpha) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.fillStyle = 'rgba(10,42,32,0.85)';
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#8fd3ff';
+  const s = r * 0.42;
+  for (const dx of [-s * 0.55, s * 0.55]) {
+    g.beginPath();
+    g.moveTo(x + dx - s * 0.6, y);
+    g.lineTo(x + dx + s * 0.5, y - s * 0.75);
+    g.lineTo(x + dx + s * 0.5, y + s * 0.75);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+}
+
 function drawFrame(g, t, { n, clips, end, result, dateLabel }) {
   const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const brag = bragFor(result);
@@ -165,14 +186,28 @@ function drawFrame(g, t, { n, clips, end, result, dateLabel }) {
   const span = W - 192;
   const mid = cardY + cardH / 2;
   const bw = span / bars;
+  // A reversed clip runs over the same waveform from right to left, so you can see
+  // it being played backwards.
+  const back = clip.dir === -1;
+  const head = back ? 1 - progress : progress;
   for (let i = 0; i < bars; i++) {
     const h = Math.max(8, peaks[i] * 220);
-    const played = i / bars < progress;
+    const pos = i / bars;
+    const played = back ? pos >= head : pos < head;
     // A little bounce on the bar under the playhead.
-    const live = playing && played && Math.abs(i / bars - progress) < 0.04 ? 1.12 : 1;
+    const live = playing && played && Math.abs(pos - head) < 0.04 ? 1.12 : 1;
     g.fillStyle = played ? clip.color : 'rgba(255,244,220,0.35)';
     roundRect(g, left + i * bw + bw * 0.18, mid - (h * live) / 2, bw * 0.64, h * live, Math.min(6, bw * 0.3));
     g.fill();
+  }
+
+  // Rewind: a big ⏪ flashes over the waveform just before a reversed play, then a small
+  // one stays in the corner while it plays.
+  const rev = clips.find((c) => c.dir === -1);
+  if (rev) {
+    const flash = Math.max(0, 1 - Math.abs(t - (rev.at - 0.15)) / 0.55);
+    if (flash > 0) drawRewind(g, W / 2, mid, 74, flash);
+    if (back && t >= clip.at && t < end + 0.2) drawRewind(g, 48 + 46, cardY + 44, 22, 0.9);
   }
 
   // Footer / outro
@@ -411,7 +446,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, spoiler = 
   const second = spoiler ? { ...only, buffer: reversed(ctx, only.buffer) } : only;
   const clips = [
     { ...only, at: INTRO, d, peaks, color: C.butter },
-    { ...second, at: INTRO + d + GAP, d, peaks: spoiler ? [...peaks].reverse() : peaks, color: spoiler ? C.sky : C.butter },
+    { ...second, at: INTRO + d + GAP, d, peaks, dir: spoiler ? -1 : 1, color: spoiler ? C.sky : C.butter },
   ];
   const end = clips[1].at + clips[1].d;
   const total = end + OUTRO;

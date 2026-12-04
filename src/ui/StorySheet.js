@@ -141,13 +141,22 @@ export default function StorySheet({ open, onClose, image, video, n }) {
           )}
         </div>
         {kind === 'video' && (
-          <label className="story-spoiler">
-            <input type="checkbox" checked={spoiler} onChange={toggleSpoiler} disabled={making != null} />
-            <span>
-              <b>Spoiler version</b>
-              <em>2nd play is flipped, so you hear it forwards</em>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={spoiler}
+            className={'story-spoiler' + (spoiler ? ' on' : '')}
+            onClick={toggleSpoiler}
+            disabled={making != null}
+          >
+            <span className="story-spoiler-text">
+              <b>⏪ Spoiler version</b>
+              <em>{spoiler ? 'Then flipped, so you hear it forwards' : 'Your recording, played twice'}</em>
             </span>
-          </label>
+            <span className="story-switch-track" aria-hidden="true">
+              <i />
+            </span>
+          </button>
         )}
         <button className="btn btn-primary" onClick={post} disabled={!file}>
           📲 Post

@@ -14,7 +14,12 @@
 .story-bar i { display: block; height: 100%; background: var(--butter); transition: width 0.2s linear; }
 .story-note { color: var(--muted); font-size: 13px; text-align: center; }
 .story-err { color: var(--rose); font-size: 13px; text-align: center; word-break: break-word; }
-.story-spoiler { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--bg-raised); border-radius: 14px; padding: 10px 14px; cursor: pointer; box-sizing: border-box; }
-.story-spoiler input { width: 22px; height: 22px; accent-color: var(--butter); flex: none; }
+.story-spoiler { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--bg-raised); border: 0; color: var(--cream); font: inherit; text-align: left; border-radius: 14px; padding: 10px 14px; cursor: pointer; box-sizing: border-box; }
+.story-spoiler:disabled { opacity: 0.6; }
+.story-spoiler-text { flex: 1; }
 .story-spoiler b { display: block; font-size: 15px; }
 .story-spoiler em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.story-switch-track { flex: none; width: 51px; height: 31px; border-radius: 16px; background: rgba(255, 244, 220, 0.22); position: relative; transition: background 0.2s; }
+.story-switch-track i { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
+.story-spoiler.on .story-switch-track { background: #8fd3ff; }
+.story-spoiler.on .story-switch-track i { transform: translateX(20px); }
