@@ -209,9 +209,9 @@ async function firstSupported(Encoder, configs) {
 }
 
 /** The whole soundtrack, mixed offline: each clip at its time, levelled. */
-async function mixAudio(clips, total) {
+async function mixAudio(clips, total, rate = RATE) {
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const ctx = new OAC(1, Math.ceil(total * RATE), RATE);
+  const ctx = new OAC(1, Math.ceil(total * rate), rate);
   for (const c of clips) {
     const src = ctx.createBufferSource();
     src.buffer = c.buffer;
@@ -233,33 +233,49 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
     VideoEncoder,
     ['avc1.4d0028', 'avc1.42001f', 'avc1.640028'].map((codec) => ({ codec, width: W, height: H, bitrate: 2500000, framerate: FPS }))
   );
-  const audio = await firstSupported(
-    AudioEncoder,
-    ['mp4a.40.2', 'opus'].map((codec) => ({ codec, sampleRate: RATE, numberOfChannels: 1, bitrate: 128000 }))
-  );
-  if (!video || !audio) throw unsupported('no H.264/AAC encoder');
+  // AAC only: it's what phones and Instagram play. (Opus in an MP4 plays silent on iPhone.)
+  const aacConfigs = [];
+  for (const sampleRate of [48000, 44100]) for (const numberOfChannels of [1, 2]) aacConfigs.push({ codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 128000 });
+  const audio = await firstSupported(AudioEncoder, aacConfigs);
+  if (!video) throw unsupported('no H.264 encoder');
+  if (!audio) throw unsupported('no AAC encoder');
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
     video: { codec: 'avc', width: W, height: H, frameRate: FPS },
-    audio: { codec: audio.codec === 'opus' ? 'opus' : 'aac', numberOfChannels: 1, sampleRate: RATE },
+    audio: { codec: 'aac', numberOfChannels: audio.numberOfChannels, sampleRate: audio.sampleRate },
     fastStart: 'in-memory',
     firstTimestampBehavior: 'offset',
   });
   let failed = null;
+  let audioChunks = 0;
   const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failed = e) });
   venc.configure({ ...video, avc: { format: 'avc' } });
-  const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failed = e) });
+  const aenc = new AudioEncoder({
+    output: (chunk, meta) => {
+      audioChunks++;
+      muxer.addAudioChunk(chunk, meta);
+    },
+    error: (e) => (failed = e),
+  });
   aenc.configure(audio);
 
   // Audio first (quick), then the frames.
-  const mixed = await mixAudio(clips, total);
+  const rate = audio.sampleRate;
+  const ch = audio.numberOfChannels;
+  const mixed = await mixAudio(clips, total, rate);
   const samples = mixed.getChannelData(0);
   const BLOCK = 1024;
   for (let i = 0; i < samples.length; i += BLOCK) {
-    const data = samples.slice(i, Math.min(samples.length, i + BLOCK));
-    const ad = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: data.length, numberOfChannels: 1, timestamp: Math.round((i / RATE) * 1e6), data });
+    const mono = samples.slice(i, Math.min(samples.length, i + BLOCK));
+    let data = mono;
+    if (ch === 2) {
+      data = new Float32Array(mono.length * 2); // planar: left then right
+      data.set(mono, 0);
+      data.set(mono, mono.length);
+    }
+    const ad = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: mono.length, numberOfChannels: ch, timestamp: Math.round((i / rate) * 1e6), data });
     aenc.encode(ad);
     ad.close();
   }
@@ -281,9 +297,12 @@ async function encodeMp4({ clips, total, frame, n, onProgress }) {
   await venc.flush();
   await aenc.flush();
   if (failed) throw failed;
+  if (!audioChunks) throw new Error('the AAC encoder produced no audio');
   muxer.finalize();
   if (onProgress) onProgress(1);
-  return new File([target.buffer], `yelnats-${n}.mp4`, { type: 'video/mp4' });
+  const file = new File([target.buffer], `yelnats-${n}.mp4`, { type: 'video/mp4' });
+  file.buildInfo = { path: 'webcodecs', vcodec: video.codec, acodec: `${audio.codec} ${rate}/${ch}` };
+  return file;
 }
 
 /** Every format this browser claims to record, best first. */
@@ -371,6 +390,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress
     ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
     : null;
   const frame = { n, clips, end, result, dateLabel };
+  let whyNot = null;
 
   // Best: build a proper MP4 frame by frame (exact length, plays everywhere, faster than
   // real time). Recording a live canvas (below) is the fallback: on phones it can come out
@@ -378,6 +398,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress
   try {
     return await encodeMp4({ clips, total, frame, n, onProgress });
   } catch (e) {
+    whyNot = (e && e.message) || String(e);
     if (!(e && e.unsupported)) console.warn('MP4 encode failed, falling back to recording:', e);
   }
 
@@ -454,5 +475,7 @@ export async function makePuzzleVideo({ blob, mimic, n, date, result, onProgress
 
   const type = (recorder.mimeType || mimeType).split(';')[0] || 'video/mp4';
   const ext = type === 'video/mp4' ? 'mp4' : 'webm';
-  return new File(chunks, `yelnats-${n}.${ext}`, { type });
+  const file = new File(chunks, `yelnats-${n}.${ext}`, { type });
+  file.buildInfo = { path: 'recorder', mime: (recorder.mimeType || mimeType).slice(0, 60), why: String(whyNot || '').slice(0, 80) };
+  return file;
 }

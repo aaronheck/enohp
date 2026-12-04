@@ -42,7 +42,10 @@ export default function StorySheet({ open, onClose, image, video, n }) {
     setErrMsg(null);
     try {
       const blob = await fetchRecording(video.url, { retries: 1 });
-      setVideoFile(await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, onProgress: setMaking }));
+      const made = await makePuzzleVideo({ blob, mimic: video.mimic, n: video.n, date: video.date, result: video.result, onProgress: setMaking });
+      // Which way it was built (WebCodecs MP4 or live recording), to debug phones.
+      track('share', { puzzle: n, method: 'video-built', ...(made.buildInfo || {}), bytes: made.size });
+      setVideoFile(made);
     } catch (e) {
       reportError('crash', { msg: e && e.message, err: e && e.name, where: 'puzzle-video' });
       setErrMsg(`Couldn’t make the video. ${(e && e.name) || 'Error'}: ${(e && e.message) || e}`);
