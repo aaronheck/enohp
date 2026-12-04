@@ -26,6 +26,17 @@ try {
   EXCLUDED = [];
 }
 
+/** The "since" moment set from the dashboard (dashboard/marker.json), or null. */
+function loadMarker() {
+  try {
+    const m = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'marker.json'), 'utf8'));
+    const at = Date.parse(m.at);
+    return Number.isFinite(at) ? { label: m.label || 'Marked', at } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 const uniq = (list) => new Set(list).size;
 const normGuess = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -34,6 +45,7 @@ function summarise(events, { days, now = Date.now() }) {
   // entirely, including their older plays from before the home tag existed.
   const homeDevices = new Set([...events.filter((e) => e.home || e.bot).map((e) => e.device), ...EXCLUDED]);
   const real = events.filter((e) => isReal(e) && !homeDevices.has(e.device)).sort((a, b) => a.ts - b.ts);
+  const marker = loadMarker();
   const by = (name) => real.filter((e) => e.name === name);
   const devicesWhere = (name, pred = () => true) => uniq(by(name).filter(pred).map((e) => e.device));
 
@@ -243,6 +255,7 @@ function summarise(events, { days, now = Date.now() }) {
     micTip,
     retention,
     errors,
+    since: marker ? { label: marker.label, ...sinceMarker(real, marker.at, now) } : null,
     shareResults,
     chain: {
       started: by('chain_started').length,
@@ -269,4 +282,42 @@ function parseLogLine(msg) {
   }
 }
 
-module.exports = { summarise, isReal, dayOf, parseLogLine };
+/**
+ * Everything since a moment (e.g. "I just posted my story"): who came, what they did,
+ * and how they arrived, in 15-minute steps. `events` should already be real players only.
+ */
+function sinceMarker(events, atMs, now = Date.now()) {
+  const after = events.filter((e) => e.ts >= atMs);
+  const seenBefore = new Set(events.filter((e) => e.ts < atMs).map((e) => e.device));
+  const devs = (pred) => new Set(after.filter(pred).map((e) => e.device)).size;
+  const views = after.filter((e) => e.name === 'page_view');
+  const firstView = {};
+  for (const e of views) if (!firstView[e.device]) firstView[e.device] = e;
+  const via = {};
+  for (const e of Object.values(firstView)) {
+    const k = e.in_app ? `${e.browser} app` : e.browser || 'unknown';
+    via[k] = (via[k] || 0) + 1;
+  }
+  const STEP = 15 * 60000;
+  const buckets = [];
+  for (let t = atMs; t < now; t += STEP) {
+    buckets.push({ at: t, visitors: new Set(after.filter((e) => e.ts >= t && e.ts < t + STEP).map((e) => e.device)).size });
+  }
+  return {
+    at: atMs,
+    visitors: devs(() => true),
+    newVisitors: new Set(after.map((e) => e.device).filter((d) => !seenBefore.has(d))).size,
+    opened: devs((e) => e.name === 'daily_view'),
+    played: devs((e) => e.name === 'mimic' || e.name === 'guess'),
+    solved: devs((e) => e.name === 'daily_solved'),
+    failed: devs((e) => e.name === 'daily_failed'),
+    shared: after.filter((e) => e.name === 'share' && /shared|downloaded/.test(e.result || '')).length,
+    via: Object.entries(via)
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, count]) => ({ label, count })),
+    buckets,
+    lastSeen: after.length ? Math.max(...after.map((e) => e.ts)) : null,
+  };
+}
+
+module.exports = { summarise, isReal, dayOf, parseLogLine, sinceMarker };

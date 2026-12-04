@@ -28,3 +28,4 @@ yarn-error.log*
 # generated daily puzzle audio (dev)
 /.daily-audio
 /admin/build
+/dashboard/marker.json

@@ -60,6 +60,10 @@
   .legend { display: flex; gap: 14px; color: var(--text-secondary); font-size: 13px; margin: 2px 0 8px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .mini { font-size: 13px; font-weight: 700; color: var(--text-muted); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+.since { margin: 14px 0 18px; border: 2px solid var(--accent); }
+.since-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.since h2 { margin: 0; }
+.since-big { font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
 </style>
 </head>
 <body>
@@ -79,6 +83,17 @@
     <button class="refresh" id="refresh">↻ Refresh</button>
   </div>
   <p class="status" id="status">Loading…</p>
+
+  <section class="card since" id="since-card">
+    <div class="since-top">
+      <h2 id="since-title">Since you posted</h2>
+      <button class="refresh" id="mark-now" title="Start counting from right now">📍 Mark now</button>
+    </div>
+    <p class="sub" id="since-sub"></p>
+    <div class="tiles" id="since-tiles"></div>
+    <div id="since-via"></div>
+    <div id="since-bars"></div>
+  </section>
 
   <div class="hero" id="hero"></div>
   <div class="tiles" id="tiles"></div>
@@ -369,6 +384,8 @@ function render() {
     { label: 'Opened from results', value: m.cardOpened },
   ], { base: m.popupShown || 1, label: 150, empty: 'Not shown to anyone yet.' });
 
+  renderSince(d.since);
+
   const t = $('table'); t.replaceChildren();
   if (!d.puzzles.length) t.append(el('p', { class: 'empty' }, 'No puzzle plays in this range yet.'));
   else {
@@ -433,6 +450,41 @@ function render() {
     ['Turns sent', fmt(d.chain.turnsSent)],
   ]);
 }
+
+function renderSince(m) {
+  const card = $('since-card');
+  if (!m) { $('since-title').textContent = 'Since you posted'; $('since-sub').textContent = 'Tap 📍 Mark now right after you post, then watch people arrive here.'; $('since-tiles').replaceChildren(); $('since-via').replaceChildren(); $('since-bars').replaceChildren(); return; }
+  const at = new Date(m.at);
+  const mins = Math.max(0, Math.round((Date.now() - m.at) / 60000));
+  const ago = mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+  $('since-title').textContent = `Since your ${m.label.toLowerCase()}`;
+  $('since-sub').textContent = `Counting from ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (${ago}). Real players only.` + (m.lastSeen ? ` Last visit ${new Date(m.lastSeen).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : '');
+  const tl = $('since-tiles'); tl.replaceChildren();
+  const big = el('div', { class: 'tile' }); big.append(el('div', { class: 'label' }, 'People who visited'), el('div', { class: 'since-big' }, fmt(m.visitors)), el('div', { class: 'muted' }, `${fmt(m.newVisitors)} new to the game`));
+  tl.append(big);
+  for (const [label, v] of [['Opened the puzzle', m.opened], ['Played', m.played], ['Solved', m.solved], ['Shared', m.shared]]) {
+    const t2 = el('div', { class: 'tile' }); t2.append(el('div', { class: 'label' }, label), el('div', { class: 'value' }, fmt(v))); tl.append(t2);
+  }
+  const via = $('since-via'); via.replaceChildren();
+  if (m.via.length) {
+    via.append(el('h3', { class: 'mini' }, 'How they opened it'));
+    barRows(via, m.via.map((r) => ({ label: r.label.replace(/^instagram app$/, 'Instagram (in the app)'), value: r.count })), { base: m.visitors || 1, label: 170 });
+  }
+  const bars = $('since-bars'); bars.replaceChildren();
+  if (m.buckets.length > 1) {
+    bars.append(el('h3', { class: 'mini' }, 'Visitors every 15 minutes'));
+    barRows(bars, m.buckets.slice(-12).map((b) => ({ label: new Date(b.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), value: b.visitors })), { label: 90, empty: 'Nobody yet.' });
+  }
+}
+
+$('mark-now').addEventListener('click', async () => {
+  const label = prompt('What did you just post?', 'Instagram story');
+  if (label == null) return;
+  await fetch(`/api/marker?label=${encodeURIComponent(label || 'Marked')}`, { method: 'POST' });
+  load(true);
+});
+// While watching a post land, keep the numbers fresh.
+setInterval(() => load(true), 60000);
 
 async function load(fresh) {
   $('root').classList.add('loading');

@@ -100,6 +100,16 @@ http
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(data));
       }
+      // "Mark now": start counting from this moment (e.g. right after posting a story).
+      if (url.pathname === '/api/marker' && req.method === 'POST') {
+        const label = (url.searchParams.get('label') || 'Marked').slice(0, 60);
+        const minutesAgo = Math.min(120, Math.max(0, Number(url.searchParams.get('ago')) || 0));
+        const at = new Date(Date.now() - minutesAgo * 60000).toISOString();
+        fs.writeFileSync(path.join(__dirname, 'marker.json'), JSON.stringify({ label, at }, null, 2));
+        cache.clear();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ label, at }));
+      }
       if (url.pathname === '/' || url.pathname === '/index.html') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
