@@ -73,12 +73,14 @@ test('log lines: events are found whatever order their fields are in', () => {
   assert.equal(parseLogLine('START RequestId: abc'), null);
 });
 
-test('home devices are left out, including their plays from before they were tagged', () => {
+test('home devices count by default, and can be left out (DASH_EXCLUDE_HOME=1)', () => {
   const events = [
     ev('page_view', 'me', { ts: now - 3 * 86400000 }), // old, untagged
     ev('page_view', 'me', { home: true }),
     ev('page_view', 'player'),
   ];
-  const t = summarise(events, { days: 7, now }).totals;
-  assert.equal(t.visitors, 1);
+  assert.equal(summarise(events, { days: 7, now }).totals.visitors, 2);
+  process.env.DASH_EXCLUDE_HOME = '1';
+  assert.equal(summarise(events, { days: 7, now }).totals.visitors, 1);
+  delete process.env.DASH_EXCLUDE_HOME;
 });

@@ -41,9 +41,11 @@ const uniq = (list) => new Set(list).size;
 const normGuess = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function summarise(events, { days, now = Date.now() }) {
-  // Devices that ever played from Aaron's home IP are his (or family's): leave them out
-  // entirely, including their older plays from before the home tag existed.
-  const homeDevices = new Set([...events.filter((e) => e.home || e.bot).map((e) => e.device), ...EXCLUDED]);
+  // Left out: hand-picked devices (crawlers) and bots. Home devices (Aaron and family,
+  // tagged "home") count as players again; set DASH_EXCLUDE_HOME=1 to leave them out.
+  const excludeHome = process.env.DASH_EXCLUDE_HOME === '1';
+  const homeDevices = new Set([...events.filter((e) => e.bot || (excludeHome && e.home)).map((e) => e.device), ...EXCLUDED]);
+  const homeCount = new Set(events.filter((e) => e.home).map((e) => e.device)).size;
   const real = events.filter((e) => isReal(e) && !homeDevices.has(e.device)).sort((a, b) => a.ts - b.ts);
   const marker = loadMarker();
   const by = (name) => real.filter((e) => e.name === name);
@@ -255,6 +257,7 @@ function summarise(events, { days, now = Date.now() }) {
     micTip,
     retention,
     errors,
+    homeDevices: excludeHome ? 0 : homeCount,
     since: marker ? { label: marker.label, ...sinceMarker(real, marker.at, now) } : null,
     shareResults,
     chain: {
