@@ -38,6 +38,7 @@ import { Button, Notice, Screen } from '../ui/components';
 import { ReversedPlayer } from '../ui/audio';
 import { VibratingString } from '../ui/waves';
 import TryDots from '../ui/TryDots';
+import WordBlanks from '../ui/WordBlanks';
 import Confetti from '../ui/Confetti';
 import MicWarmup from '../ui/MicWarmup';
 import { MicTipCard, MicTipPopup } from '../ui/MicTip';
@@ -165,6 +166,7 @@ function Puzzle({ puzzle, forced }) {
   const [micPop, setMicPop] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [justSolved, setJustSolved] = useState(false); // confetti only for a solve this visit, not on reload
+  const [freshWords, setFreshWords] = useState([]); // words the latest guess unlocked (they pop in)
   const [error, setError] = useState(null);
   const [mimics, setMimics] = useState([]); // [{ index, blob }], oldest first
   const [justRecorded, setJustRecorded] = useState(null);
@@ -265,10 +267,19 @@ function Puzzle({ puzzle, forced }) {
         if (IS_ADMIN)
           finishPlay(n, { outcome: 'solved', tries: triesUsed(done), mimics: state.mimics, actions: [...state.actions, 'hit'] });
       } else {
-        const next = { guesses: [...state.guesses, g], actions: [...state.actions, 'miss'] };
+        // Words that were right lock into their blanks (kept across guesses).
+        const got = Array.isArray(r.revealed) ? r.revealed : [];
+        const revealed = { ...(state.revealed || {}) };
+        const newly = [];
+        for (const { i, word } of got) {
+          if (!revealed[i]) newly.push(i);
+          revealed[i] = word;
+        }
+        setFreshWords(newly);
+        const next = { guesses: [...state.guesses, g], actions: [...state.actions, 'miss'], revealed };
         nope();
         setShake((k) => k + 1);
-        track('guess', { puzzle: n, correct: false, try: used + 1, text: g });
+        track('guess', { puzzle: n, correct: false, try: used + 1, text: g, words_found: Object.keys(revealed).length, words: puzzle.words || 0 });
         setGuess('');
         if (triesUsed({ ...state, ...next }) >= MAX_TRIES) {
           // Out of tries: show the answer.
@@ -481,8 +492,9 @@ function Puzzle({ puzzle, forced }) {
 
       <div className="guess-area">
         <label className="label" htmlFor="daily-guess">
-          What does it say?
+          What does it say?{puzzle.words ? <span className="word-count"> {puzzle.words} {puzzle.words === 1 ? 'word' : 'words'}</span> : null}
         </label>
+        <WordBlanks count={puzzle.words} revealed={state.revealed} fresh={freshWords} />
         {state.guesses.length > 0 && (
           <div className="misses" aria-label="Wrong guesses">
             {state.guesses.map((g, i) => (

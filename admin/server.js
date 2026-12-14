@@ -8,7 +8,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const { open, DATA } = require('./db');
-const { isCorrect } = require('../lambda/match');
+const { isCorrect, answerWords, revealWords } = require('../lambda/match');
 
 const PORT = Number(process.env.ADMIN_PORT || 8444);
 const SITE = path.join(__dirname, 'build');
@@ -66,7 +66,7 @@ async function api(req, res, url) {
     if (!c) return send(res, 404, { error: 'No such candidate' });
     currentPlay(c.id);
     const d = today();
-    return send(res, 200, { number: c.id, date: d, today: c.id, todayDate: d, archive: false, voices: [{ id: 'Kevin', label: 'Kevin' }], audio: audioUrls(c.id, 'puzzle') });
+    return send(res, 200, { number: c.id, date: d, today: c.id, todayDate: d, archive: false, words: answerWords(c.phrase).length, voices: [{ id: 'Kevin', label: 'Kevin' }], audio: audioUrls(c.id, 'puzzle') });
   }
   if (p === '/api/daily/guess' && m === 'POST') {
     const body = await json(req);
@@ -77,7 +77,7 @@ async function api(req, res, url) {
     const play = currentPlay(c.id);
     const correct = isCorrect(guess, c.phrase);
     db.prepare('INSERT INTO guesses (play_id, candidate_id, text, correct) VALUES (?, ?, ?, ?)').run(play.id, c.id, guess, correct ? 1 : 0);
-    return send(res, 200, correct ? { correct: true, phrase: c.phrase, answers: audioUrls(c.id, 'answer') } : { correct: false });
+    return send(res, 200, correct ? { correct: true, phrase: c.phrase, answers: audioUrls(c.id, 'answer') } : { correct: false, revealed: revealWords(guess, c.phrase) });
   }
   if (p === '/api/daily/reveal' && m === 'POST') {
     const c = candidate((await json(req)).number);

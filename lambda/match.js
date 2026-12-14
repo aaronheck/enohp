@@ -95,6 +95,39 @@ function isCorrect(guess, phrase) {
   for (const g of gs) for (const p of ps) if (g === p || (allowed && editDistance(g, p) <= allowed)) return true;
   return false;
 }
+/** The answer's words as shown in the blanks (one per space-separated word). */
+function answerWords(phrase) {
+  return String(phrase || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** One word, the way the matcher reads it (shorthand expanded, sound-alikes merged). */
+function wordKey(w) {
+  return words(w).join('');
+}
+
+/**
+ * Which answer words a guess got right, anywhere in the guess: [{ i, word }].
+ * Same rules as whole answers: shorthand and sound-alikes count, and a small typo is
+ * fine on longer words.
+ */
+function revealWords(guess, phrase) {
+  const want = answerWords(phrase);
+  const raw = String(guess || '').trim().split(/\s+/).filter(Boolean);
+  const got = raw.map(wordKey).filter(Boolean);
+  // Guess words can expand ("gonna" -> "going to"), so check those pieces too.
+  for (const w of raw) for (const part of words(w)) got.push(part);
+  const out = [];
+  want.forEach((word, i) => {
+    const key = wordKey(word);
+    if (!key) return;
+    const hit = got.some((g) => g === key || (key.length >= 6 && editDistance(g, key) <= 1));
+    if (hit) out.push({ i, word });
+  });
+  return out;
+}
 // ---- shared body: end ----
 
-module.exports = { isCorrect, words };
+module.exports = { isCorrect, words, answerWords, revealWords };

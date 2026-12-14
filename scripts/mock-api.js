@@ -125,6 +125,7 @@ async function handle(req, res) {
         today,
         todayDate: daily.localDate(Date.now()),
         archive: n < today,
+        words: daily.phraseFor(n).trim().split(/\s+/).length,
         voices: daily.VOICES,
         audio,
       });
@@ -135,7 +136,7 @@ async function handle(req, res) {
       if (!Number.isInteger(n) || n < 1) return send(res, 400, { error: 'No such puzzle' });
       if (!str(body.guess, 60).trim()) return send(res, 400, { error: 'Missing guess.' });
       const phrase = daily.phraseFor(n);
-      if (!daily.isCorrect(body.guess, phrase)) return send(res, 200, { correct: false });
+      if (!daily.isCorrect(body.guess, phrase)) return send(res, 200, { correct: false, revealed: require('../lambda/match').revealWords(body.guess, phrase) });
       const answers = {};
       for (const v of daily.VOICES) answers[v.id] = `${PREFIX}/${daily.answerKey(n, v.id)}`;
       return send(res, 200, { correct: true, phrase, answers });

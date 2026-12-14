@@ -270,7 +270,8 @@ test('daily: missing audio is a 503, not a broken puzzle', async () => {
 test('daily: guessing', async () => {
   const w = fakeWorld();
   const wrong = await call(w, 'POST', '/daily/guess', { body: { number: 3, guess: 'nope' } });
-  assert.deepEqual(wrong.body, { correct: false });
+  assert.equal(wrong.body.correct, false);
+  assert.ok(!JSON.stringify(wrong.body).includes(daily.phraseFor(3))); // the phrase never leaks on a miss
   const right = await call(w, 'POST', '/daily/guess', { body: { number: 3, guess: daily.phraseFor(3).toUpperCase() } });
   assert.equal(right.body.correct, true);
   assert.equal(right.body.phrase, daily.phraseFor(3));
@@ -371,4 +372,17 @@ test('events: plays from the home IP are tagged home (the IP itself is never log
   assert.equal(lines[0].home, true);
   assert.equal(lines[1].home, undefined); // a player can't tag themselves
   assert.ok(!JSON.stringify(w.logged).includes('198.51.100.7'));
+});
+
+test('daily: word count up front, and wrong guesses reveal the words they got right', async () => {
+  const w = fakeWorld();
+  w.files.add(daily.puzzleKey(3, 'Kevin'));
+  const phrase = daily.phraseFor(3);
+  const got = (await call(w, 'GET', '/daily')).body;
+  assert.equal(got.words, phrase.split(' ').length);
+  assert.ok(!JSON.stringify(got).includes(phrase));
+  const first = phrase.split(' ')[0];
+  const r = (await call(w, 'POST', '/daily/guess', { body: { number: 3, guess: `${first} zzz` } })).body;
+  assert.equal(r.correct, false);
+  assert.deepEqual(r.revealed, [{ i: 0, word: first }]);
 });

@@ -16,6 +16,7 @@
 
 const crypto = require('crypto');
 const daily = require('./daily');
+const { answerWords, revealWords } = require('./match');
 
 const HEADERS = {
   'Content-Type': 'application/json',
@@ -248,6 +249,7 @@ function createHandler(deps) {
       today,
       todayDate: daily.localDate(now()),
       archive: n < today,
+      words: answerWords(daily.phraseFor(n)).length, // how many blanks to show (never the words)
       voices: [VOICE],
       audio,
     });
@@ -260,7 +262,8 @@ function createHandler(deps) {
     const guess = cleanText(body.guess, MAX_GUESS);
     if (!guess) return fail(400, 'Missing guess.');
     const phrase = daily.phraseFor(n);
-    if (!daily.isCorrect(guess, phrase)) return respond(200, { correct: false });
+    // Wrong: say which words were right, so they can lock into their blanks.
+    if (!daily.isCorrect(guess, phrase)) return respond(200, { correct: false, revealed: revealWords(guess, phrase) });
     const answers = {};
     answers[VOICE.id] = await deps.signGet(daily.answerKey(n, VOICE.id), SIGNED_URL_SECONDS * 6);
     return respond(200, { correct: true, phrase, answers });

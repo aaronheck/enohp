@@ -11,6 +11,8 @@ import { ReversedPlayer } from '../ui/audio';
 import { VibratingString } from '../ui/waves';
 import CoachMark from '../ui/CoachMark';
 import Confetti from '../ui/Confetti';
+import WordBlanks from '../ui/WordBlanks';
+import { answerWords, revealWords } from '../lib/match';
 import MicWarmup from '../ui/MicWarmup';
 import './screens.css';
 import './Daily.css';
@@ -57,6 +59,8 @@ function PracticeGame({ game }) {
   const [coached, setCoached] = useState(false);
   const [guess, setGuess] = useState('');
   const [misses, setMisses] = useState([]);
+  const [found, setFound] = useState({}); // words locked in so far
+  const [freshWords, setFreshWords] = useState([]);
   const [solved, setSolved] = useState(false);
   const recorder = useRecorder({ warm: heard && !solved }); // pre-open the mic if it's already allowed
   const recording = recorder.status === 'recording';
@@ -96,6 +100,9 @@ function PracticeGame({ game }) {
       nope();
       setShake((k) => k + 1);
       setMisses((m) => [...m, g]);
+      const got = revealWords(g, game.phrase);
+      setFreshWords(got.map((x) => x.i).filter((i) => !found[i]));
+      setFound((f) => Object.assign({ ...f }, ...got.map((x) => ({ [x.i]: x.word }))));
       setGuess('');
     }
   };
@@ -224,7 +231,12 @@ function PracticeGame({ game }) {
       <div className="guess-area">
         <label className="label" htmlFor="practice-guess">
           What does it say?
+          <span className="word-count">
+            {' '}
+            {answerWords(game.phrase).length} {answerWords(game.phrase).length === 1 ? 'word' : 'words'}
+          </span>
         </label>
+        <WordBlanks count={answerWords(game.phrase).length} revealed={found} fresh={freshWords} />
         {misses.length > 0 && (
           <div className="misses" aria-label="Wrong guesses">
             {misses.map((g, i) => (
