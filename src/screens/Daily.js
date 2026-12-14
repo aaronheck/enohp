@@ -39,6 +39,7 @@ import { ReversedPlayer } from '../ui/audio';
 import { VibratingString } from '../ui/waves';
 import TryDots from '../ui/TryDots';
 import WordBlanks from '../ui/WordBlanks';
+import { guessProblem } from '../lib/guessRules';
 import Confetti from '../ui/Confetti';
 import MicWarmup from '../ui/MicWarmup';
 import { MicTipCard, MicTipPopup } from '../ui/MicTip';
@@ -246,6 +247,14 @@ function Puzzle({ puzzle, forced }) {
     e.preventDefault();
     const g = guess.trim();
     if (!g || checking || left < 1) return;
+    // Hard-mode rules: turned back with a hint, and it doesn't cost a try.
+    const problem = guessProblem(g, { count: puzzle.words, revealed: state.revealed, previous: state.guesses });
+    if (problem) {
+      setError(problem);
+      setShake((k) => k + 1);
+      track('guess_blocked', { puzzle: n });
+      return;
+    }
     setChecking(true);
     setError(null);
     try {

@@ -13,6 +13,7 @@ import CoachMark from '../ui/CoachMark';
 import Confetti from '../ui/Confetti';
 import WordBlanks from '../ui/WordBlanks';
 import { answerWords, revealWords } from '../lib/match';
+import { guessProblem } from '../lib/guessRules';
 import MicWarmup from '../ui/MicWarmup';
 import './screens.css';
 import './Daily.css';
@@ -61,6 +62,7 @@ function PracticeGame({ game }) {
   const [misses, setMisses] = useState([]);
   const [found, setFound] = useState({}); // words locked in so far
   const [freshWords, setFreshWords] = useState([]);
+  const [ruleHint, setRuleHint] = useState(null);
   const [solved, setSolved] = useState(false);
   const recorder = useRecorder({ warm: heard && !solved }); // pre-open the mic if it's already allowed
   const recording = recorder.status === 'recording';
@@ -93,6 +95,12 @@ function PracticeGame({ game }) {
     setCoached(true);
     const g = guess.trim();
     if (!g) return;
+    const problem = guessProblem(g, { count: answerWords(game.phrase).length, revealed: found, previous: misses });
+    setRuleHint(problem);
+    if (problem) {
+      setShake((k) => k + 1);
+      return;
+    }
     if (isCorrect(g, game.phrase)) {
       ding();
       setSolved(true);
@@ -265,6 +273,7 @@ function PracticeGame({ game }) {
             Guess
           </Button>
         </form>
+        {ruleHint && <p className="rule-hint">{ruleHint}</p>}
       </div>
       <div className="spacer" />
     </Screen>

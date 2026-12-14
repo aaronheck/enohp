@@ -120,4 +120,4 @@ function revealWords(guess, phrase) {
 }
 // ---- shared body: end ----
 
-export { isCorrect, words, answerWords, revealWords };
+export { isCorrect, words, answerWords, revealWords, wordKey };

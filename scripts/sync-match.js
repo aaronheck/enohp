@@ -7,7 +7,7 @@ const body = src.split('// ---- shared body: start ----')[1].split('// ---- shar
 const out = `// GENERATED from lambda/match.js by scripts/sync-match.js. Don't edit here.
 // ---- shared body: start ----${body}// ---- shared body: end ----
 
-export { isCorrect, words, answerWords, revealWords };
+export { isCorrect, words, answerWords, revealWords, wordKey };
 `;
 fs.writeFileSync(path.join(__dirname, '../src/lib/match.js'), out);
 console.log('wrote src/lib/match.js');
