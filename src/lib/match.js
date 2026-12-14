@@ -99,22 +99,19 @@ function wordKey(w) {
 }
 
 /**
- * Which answer words a guess got right, anywhere in the guess: [{ i, word }].
- * Same rules as whole answers: shorthand and sound-alikes count, and a small typo is
- * fine on longer words.
+ * Which answer words a guess got right, in the right spot: [{ i, word }]. Word i of the
+ * guess has to match word i of the answer (like a green letter in Wordle). Same rules as
+ * whole answers: shorthand and sound-alikes count, and a small typo is fine on long words.
  */
 function revealWords(guess, phrase) {
   const want = answerWords(phrase);
-  const raw = String(guess || '').trim().split(/\s+/).filter(Boolean);
-  const got = raw.map(wordKey).filter(Boolean);
-  // Guess words can expand ("gonna" -> "going to"), so check those pieces too.
-  for (const w of raw) for (const part of words(w)) got.push(part);
+  const got = String(guess || '').trim().split(/\s+/).filter(Boolean);
   const out = [];
   want.forEach((word, i) => {
     const key = wordKey(word);
-    if (!key) return;
-    const hit = got.some((g) => g === key || (key.length >= 6 && editDistance(g, key) <= 1));
-    if (hit) out.push({ i, word });
+    const g = got[i] ? wordKey(got[i]) : '';
+    if (!key || !g) return;
+    if (g === key || (key.length >= 6 && editDistance(g, key) <= 1)) out.push({ i, word });
   });
   return out;
 }

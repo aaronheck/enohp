@@ -55,15 +55,16 @@ test('matching: the browser copy (src/lib/match.js) is in sync', () => {
   assert.equal(body(path.join(__dirname, '../src/lib/match.js')), body(path.join(__dirname, 'match.js')), 'run: node scripts/sync-match.js');
 });
 
-test('word reveal: right words lock in, wherever they are in the guess', () => {
+test('word reveal: a word only locks in if it is in its own spot', () => {
   const { revealWords, answerWords } = require('./match');
   const r = (g, p) => revealWords(g, p).map((x) => `${x.i}:${x.word}`).join(' ');
   assert.deepEqual(answerWords('corn beef'), ['corn', 'beef']);
   assert.equal(r('canned beef', 'corn beef'), '1:beef');
-  assert.equal(r('beef stew', 'corn beef'), '1:beef'); // anywhere in the guess
+  assert.equal(r('beef stew', 'corn beef'), ''); // right word, wrong spot: doesn't count
+  assert.equal(r('roll and rock', 'rock and roll'), '1:and');
   assert.equal(r('pizza', 'corn beef'), '');
   assert.equal(r('under the see', 'under the sea'), '0:under 1:the 2:sea'); // sound-alike
   assert.equal(r('c u soon', 'see you later'), '0:see 1:you'); // shorthand
   assert.equal(r('jump for joi', 'jump for joy'), '0:jump 1:for'); // short words stay exact
-  assert.equal(r('watermellon', 'watermelon seeds'), '0:watermelon'); // typo on a long word
+  assert.equal(r('watermellon seed', 'watermelon seeds'), '0:watermelon'); // typo on a long word
 });
