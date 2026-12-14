@@ -190,3 +190,5 @@
 .word-count { color: var(--muted); font-weight: 700; font-size: 15px; }
 .rule-hint { color: var(--butter); font-weight: 700; font-size: 15px; text-align: center; margin-top: 8px; }
 .guess-area .notice { margin-top: 16px; }
+.guess-slots { display: flex; flex-direction: column; gap: 10px; }
+.guess-btn-wide { width: 100%; }

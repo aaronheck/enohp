@@ -11,7 +11,7 @@ import { ReversedPlayer } from '../ui/audio';
 import { VibratingString } from '../ui/waves';
 import CoachMark from '../ui/CoachMark';
 import Confetti from '../ui/Confetti';
-import WordBlanks from '../ui/WordBlanks';
+import GuessSlots, { guessFromSlots, slotsComplete } from '../ui/GuessSlots';
 import { answerWords, revealWords } from '../lib/match';
 import { guessProblem } from '../lib/guessRules';
 import MicWarmup from '../ui/MicWarmup';
@@ -63,10 +63,23 @@ function PracticeGame({ game }) {
   const [found, setFound] = useState({}); // words locked in so far
   const [freshWords, setFreshWords] = useState([]);
   const [ruleHint, setRuleHint] = useState(null);
+  const wordCount = answerWords(game.phrase).length;
   const [solved, setSolved] = useState(false);
   const recorder = useRecorder({ warm: heard && !solved }); // pre-open the mic if it's already allowed
   const recording = recorder.status === 'recording';
   const [shake, setShake] = useState(0);
+  // Shake the guess box without rebuilding it (rebuilding would drop focus and close the keyboard).
+  const [shaking, setShaking] = useState(false);
+  useEffect(() => {
+    if (!shake) return undefined;
+    setShaking(false);
+    const on = requestAnimationFrame(() => setShaking(true));
+    const off = setTimeout(() => setShaking(false), 450);
+    return () => {
+      cancelAnimationFrame(on);
+      clearTimeout(off);
+    };
+  }, [shake]);
   const starting = recorder.status === 'starting';
   const { release } = recorder;
 
@@ -93,9 +106,9 @@ function PracticeGame({ game }) {
   const submit = (e) => {
     e.preventDefault();
     setCoached(true);
-    const g = guess.trim();
-    if (!g) return;
-    const problem = guessProblem(g, { count: answerWords(game.phrase).length, revealed: found, previous: misses });
+    const g = guessFromSlots(wordCount, found, guess).trim();
+    if (!g || !slotsComplete(wordCount, found, guess)) return;
+    const problem = guessProblem(g, { count: wordCount, revealed: found, previous: misses });
     setRuleHint(problem);
     if (problem) {
       setShake((k) => k + 1);
@@ -244,7 +257,6 @@ function PracticeGame({ game }) {
             {answerWords(game.phrase).length} {answerWords(game.phrase).length === 1 ? 'word' : 'words'}
           </span>
         </label>
-        <WordBlanks count={answerWords(game.phrase).length} revealed={found} fresh={freshWords} />
         {misses.length > 0 && (
           <div className="misses" aria-label="Wrong guesses">
             {misses.map((g, i) => (
@@ -252,24 +264,27 @@ function PracticeGame({ game }) {
             ))}
           </div>
         )}
-        <form className={'guess-row' + (shake ? ' shake' : '')} key={`guess-${shake}`} onSubmit={submit}>
-          <input
-            id="practice-guess"
-            className="input"
+        <form className={'guess-slots' + (shaking ? ' shake' : '')} onSubmit={submit}>
+          <GuessSlots
+            inputId="practice-guess"
+            count={wordCount}
+            revealed={found}
+            fresh={freshWords}
             value={guess}
-            onChange={(e) => {
-              setGuess(e.target.value);
+            onChange={(v) => {
+              setGuess(v);
+              setRuleHint(null);
               if (mimics.length) setCoached(true);
             }}
             onFocus={() => mimics.length && setCoached(true)}
-            placeholder="Your guess"
-            aria-label="Your guess"
-            autoComplete="off"
-            autoCapitalize="off"
-            maxLength={60}
             disabled={!heard}
           />
-          <Button type="submit" variant={mimics.length ? 'primary' : 'ghost'} disabled={!heard || !guess.trim()} className="guess-btn">
+          <Button
+            type="submit"
+            variant={mimics.length ? 'primary' : 'ghost'}
+            disabled={!heard || !slotsComplete(wordCount, found, guess)}
+            className="guess-btn guess-btn-wide"
+          >
             Guess
           </Button>
         </form>

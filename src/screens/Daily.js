@@ -38,7 +38,7 @@ import { Button, Notice, Screen } from '../ui/components';
 import { ReversedPlayer } from '../ui/audio';
 import { VibratingString } from '../ui/waves';
 import TryDots from '../ui/TryDots';
-import WordBlanks from '../ui/WordBlanks';
+import GuessSlots, { guessFromSlots, slotsComplete } from '../ui/GuessSlots';
 import { guessProblem } from '../lib/guessRules';
 import Confetti from '../ui/Confetti';
 import MicWarmup from '../ui/MicWarmup';
@@ -168,6 +168,7 @@ function Puzzle({ puzzle, forced }) {
   const [statsOpen, setStatsOpen] = useState(false);
   const [justSolved, setJustSolved] = useState(false); // confetti only for a solve this visit, not on reload
   const [freshWords, setFreshWords] = useState([]); // words the latest guess unlocked (they pop in)
+  const slotted = !!puzzle.words; // type into the word blanks (needs the backend's word count)
   const [error, setError] = useState(null);
   const [mimics, setMimics] = useState([]); // [{ index, blob }], oldest first
   const [justRecorded, setJustRecorded] = useState(null);
@@ -197,6 +198,18 @@ function Puzzle({ puzzle, forced }) {
   });
   const recording = recorder.status === 'recording';
   const [shake, setShake] = useState(0);
+  // Shake the guess box without rebuilding it (rebuilding would drop focus and close the keyboard).
+  const [shaking, setShaking] = useState(false);
+  useEffect(() => {
+    if (!shake) return undefined;
+    setShaking(false);
+    const on = requestAnimationFrame(() => setShaking(true));
+    const off = setTimeout(() => setShaking(false), 450);
+    return () => {
+      cancelAnimationFrame(on);
+      clearTimeout(off);
+    };
+  }, [shake]);
   const update = (patch) => setState(updatePuzzleState(n, patch));
 
   // Coming back to a finished puzzle: fetch fresh answer audio links.
@@ -245,8 +258,14 @@ function Puzzle({ puzzle, forced }) {
 
   async function submit(e) {
     e.preventDefault();
-    const g = guess.trim();
+    // With word blanks the guess is typed into the slots (locked words already in place).
+    const g = (slotted ? guessFromSlots(puzzle.words, state.revealed, guess) : guess).trim();
     if (!g || checking || left < 1) return;
+    if (slotted && !slotsComplete(puzzle.words, state.revealed, guess)) {
+      setError(`Fill in all ${puzzle.words} words.`);
+      setShake((k) => k + 1);
+      return;
+    }
     // Hard-mode rules: turned back with a hint, and it doesn't cost a try.
     const problem = guessProblem(g, { count: puzzle.words, revealed: state.revealed, previous: state.guesses });
     if (problem) {
@@ -288,7 +307,14 @@ function Puzzle({ puzzle, forced }) {
         const next = { guesses: [...state.guesses, g], actions: [...state.actions, 'miss'], revealed };
         nope();
         setShake((k) => k + 1);
-        track('guess', { puzzle: n, correct: false, try: used + 1, text: g, words_found: Object.keys(revealed).length, words: puzzle.words || 0 });
+        track('guess', {
+          puzzle: n,
+          correct: false,
+          try: used + 1,
+          text: g,
+          words_found: Object.keys(revealed).length,
+          words: puzzle.words || 0,
+        });
         setGuess('');
         if (triesUsed({ ...state, ...next }) >= MAX_TRIES) {
           // Out of tries: show the answer.
@@ -501,9 +527,14 @@ function Puzzle({ puzzle, forced }) {
 
       <div className="guess-area">
         <label className="label" htmlFor="daily-guess">
-          What does it say?{puzzle.words ? <span className="word-count"> {puzzle.words} {puzzle.words === 1 ? 'word' : 'words'}</span> : null}
+          What does it say?
+          {puzzle.words ? (
+            <span className="word-count">
+              {' '}
+              {puzzle.words} {puzzle.words === 1 ? 'word' : 'words'}
+            </span>
+          ) : null}
         </label>
-        <WordBlanks count={puzzle.words} revealed={state.revealed} fresh={freshWords} />
         {state.guesses.length > 0 && (
           <div className="misses" aria-label="Wrong guesses">
             {state.guesses.map((g, i) => (
@@ -511,28 +542,53 @@ function Puzzle({ puzzle, forced }) {
             ))}
           </div>
         )}
-        <form className={'guess-row' + (shake ? ' shake' : '')} key={`guess-${shake}`} onSubmit={submit}>
-          <input
-            id="daily-guess"
-            className="input"
-            value={guess}
-            onChange={(e) => setGuess(e.target.value)}
-            placeholder="Your guess"
-            aria-label="Your guess"
-            autoComplete="off"
-            autoCapitalize="off"
-            maxLength={60}
-            disabled={!heard}
-          />
-          <Button
-            type="submit"
-            variant={firstMimic ? 'ghost' : 'primary'}
-            disabled={!heard || !guess.trim() || checking}
-            className="guess-btn"
-          >
-            {checking ? '…' : 'Guess'}
-          </Button>
-        </form>
+        {slotted ? (
+          <form className={'guess-slots' + (shaking ? ' shake' : '')} onSubmit={submit}>
+            <GuessSlots
+              inputId="daily-guess"
+              count={puzzle.words}
+              revealed={state.revealed}
+              fresh={freshWords}
+              value={guess}
+              onChange={(v) => {
+                setGuess(v);
+                setError(null);
+              }}
+              disabled={!heard}
+            />
+            <Button
+              type="submit"
+              variant={firstMimic ? 'ghost' : 'primary'}
+              disabled={!heard || !slotsComplete(puzzle.words, state.revealed, guess) || checking}
+              className="guess-btn guess-btn-wide"
+            >
+              {checking ? '…' : 'Guess'}
+            </Button>
+          </form>
+        ) : (
+          <form className={'guess-row' + (shake ? ' shake' : '')} key={`guess-${shake}`} onSubmit={submit}>
+            <input
+              id="daily-guess"
+              className="input"
+              value={guess}
+              onChange={(e) => setGuess(e.target.value)}
+              placeholder="Your guess"
+              aria-label="Your guess"
+              autoComplete="off"
+              autoCapitalize="off"
+              maxLength={60}
+              disabled={!heard}
+            />
+            <Button
+              type="submit"
+              variant={firstMimic ? 'ghost' : 'primary'}
+              disabled={!heard || !guess.trim() || checking}
+              className="guess-btn"
+            >
+              {checking ? '…' : 'Guess'}
+            </Button>
+          </form>
+        )}
         <p className={'guesses-left' + (left === 1 ? ' guesses-out' : '')}>
           {left === 1 ? 'Last try! Make this guess count.' : 'Every guess uses a try, right or wrong.'}
         </p>
