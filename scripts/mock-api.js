@@ -113,11 +113,11 @@ async function handle(req, res) {
       // The mock always allows ?n= (like DAILY_ALLOW_OVERRIDE=1).
       const asked = Number(url.searchParams.get('n'));
       const n = Number.isInteger(asked) && asked >= 1 ? asked : mockPuzzle();
-      if (!fs.existsSync(pathJoinDaily(daily.puzzleKey(n, daily.VOICES[0].id)))) {
+      const voice = daily.voiceFor(n); // same voice the real backend plays
+      if (!fs.existsSync(pathJoinDaily(daily.puzzleKey(n, voice.id)))) {
         return send(res, 503, { error: "Today's puzzle isn't ready yet (run scripts/generate-daily.js)" });
       }
-      const audio = {};
-      for (const v of daily.VOICES) audio[v.id] = `${PREFIX}/${daily.puzzleKey(n, v.id)}`;
+      const audio = { [voice.id]: `${PREFIX}/${daily.puzzleKey(n, voice.id)}` };
       const today = mockPuzzle();
       return send(res, 200, {
         number: n,
@@ -126,7 +126,7 @@ async function handle(req, res) {
         todayDate: daily.localDate(Date.now()),
         archive: n < today,
         words: daily.phraseFor(n).trim().split(/\s+/).length,
-        voices: daily.VOICES,
+        voices: [voice],
         audio,
       });
     }
@@ -138,7 +138,7 @@ async function handle(req, res) {
       const phrase = daily.phraseFor(n);
       if (!daily.isCorrect(body.guess, phrase)) return send(res, 200, { correct: false, revealed: require('../lambda/match').revealWords(body.guess, phrase) });
       const answers = {};
-      for (const v of daily.VOICES) answers[v.id] = `${PREFIX}/${daily.answerKey(n, v.id)}`;
+      answers[daily.voiceFor(n).id] = `${PREFIX}/${daily.answerKey(n, daily.voiceFor(n).id)}`;
       return send(res, 200, { correct: true, phrase, answers });
     }
     if (path === '/daily/reveal' && req.method === 'POST') {
@@ -146,7 +146,7 @@ async function handle(req, res) {
       const n = Number(body.number);
       if (!Number.isInteger(n) || n < 1) return send(res, 400, { error: 'No such puzzle' });
       const answers = {};
-      for (const v of daily.VOICES) answers[v.id] = `${PREFIX}/${daily.answerKey(n, v.id)}`;
+      answers[daily.voiceFor(n).id] = `${PREFIX}/${daily.answerKey(n, daily.voiceFor(n).id)}`;
       return send(res, 200, { phrase: daily.phraseFor(n), answers });
     }
     const dm = path.match(/^\/daily\/(\d+)\/(\w+)-(puzzle|answer)\.mp3$/);

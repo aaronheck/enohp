@@ -386,3 +386,21 @@ test('daily: word count up front, and wrong guesses reveal the words they got ri
   assert.equal(r.correct, false);
   assert.deepEqual(r.revealed, [{ i: 0, word: first }]);
 });
+
+test('daily: Kevin up to #25, Cedar (clearer OpenAI voice) from #26', async () => {
+  assert.equal(daily.voiceFor(25).id, 'Kevin');
+  assert.equal(daily.voiceFor(26).id, 'Cedar');
+  const w = fakeWorld();
+  w.tick(23 * 86400000); // puzzle #3 -> #26
+  w.files.add(daily.puzzleKey(26, 'Cedar'));
+  const r = await call(w, 'GET', '/daily');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.number, 26);
+  assert.deepEqual(Object.keys(r.body.audio), ['Cedar']);
+  assert.deepEqual(r.body.voices.map((v) => v.id), ['Cedar']);
+  const right = await call(w, 'POST', '/daily/guess', { body: { number: 26, guess: daily.phraseFor(26) } });
+  assert.match(right.body.answers.Cedar, /daily\/26\/Cedar-answer\.mp3$/);
+  // Archive puzzles before the switch keep Kevin.
+  const old = await call(w, 'POST', '/daily/reveal', { body: { number: 25 } });
+  assert.match(old.body.answers.Kevin, /daily\/25\/Kevin-answer\.mp3$/);
+});

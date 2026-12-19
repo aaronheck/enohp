@@ -13,7 +13,16 @@ const VOICES = [
   { id: 'Ruth', label: 'Ruth' },
   { id: 'Matthew', label: 'Matthew' },
   { id: 'Stephen', label: 'Stephen' },
+  { id: 'Cedar', label: 'Cedar' }, // OpenAI, slow and clearly enunciated (scripts/generate-daily-openai.py)
 ];
+
+// The site plays one voice per puzzle: Kevin (Polly) up to #25, Cedar from #26 (clearer).
+// DAILY_CEDAR_FROM overrides the first Cedar puzzle; 0 = Kevin everywhere (instant rollback).
+const CEDAR_FROM = process.env.DAILY_CEDAR_FROM !== undefined ? Number(process.env.DAILY_CEDAR_FROM) : 26;
+function voiceFor(n) {
+  const id = CEDAR_FROM > 0 && n >= CEDAR_FROM ? 'Cedar' : 'Kevin';
+  return VOICES.find((v) => v.id === id);
+}
 
 /** YYYY-MM-DD in the puzzle time zone. */
 function localDate(ms) {
@@ -41,4 +50,4 @@ const answerKey = (n, voice) => `daily/${n}/${voice}-answer.mp3`;
 const { isCorrect } = require('./match');
 
 
-module.exports = { VOICES, LAUNCH, TIME_ZONE, localDate, puzzleNumber, phraseFor, puzzleKey, answerKey, isCorrect, phrases };
+module.exports = { VOICES, voiceFor, LAUNCH, TIME_ZONE, localDate, puzzleNumber, phraseFor, puzzleKey, answerKey, isCorrect, phrases };

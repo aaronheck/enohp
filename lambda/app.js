@@ -223,7 +223,6 @@ function createHandler(deps) {
   };
   const latestAllowed = (event) => (overrideAllowed(event) ? Infinity : daily.puzzleNumber(now()));
 
-  const VOICE = daily.VOICES[0];
   const knownAudio = new Set();
 
   async function readDaily(event) {
@@ -236,12 +235,13 @@ function createHandler(deps) {
     if (n < 1) return fail(404, 'No puzzle yet');
     // Audio is generated ahead of time; make sure today's is there. Remembered per
     // container, so only the first request for a puzzle pays for the S3 check.
+    const VOICE = daily.voiceFor(n);
     const key = daily.puzzleKey(n, VOICE.id);
     if (!knownAudio.has(key)) {
       if (!(await deps.recordingExists(key))) return fail(503, "Today's puzzle isn't ready yet");
       knownAudio.add(key);
     }
-    // One voice per puzzle (the site only plays Kevin), so only one link to sign.
+    // One voice per puzzle (daily.voiceFor), so only one link to sign.
     const audio = { [VOICE.id]: await deps.signGet(key, SIGNED_URL_SECONDS * 6) };
     return respond(200, {
       number: n,
@@ -264,6 +264,7 @@ function createHandler(deps) {
     const phrase = daily.phraseFor(n);
     // Wrong: say which words were right, so they can lock into their blanks.
     if (!daily.isCorrect(guess, phrase)) return respond(200, { correct: false, revealed: revealWords(guess, phrase) });
+    const VOICE = daily.voiceFor(n);
     const answers = {};
     answers[VOICE.id] = await deps.signGet(daily.answerKey(n, VOICE.id), SIGNED_URL_SECONDS * 6);
     return respond(200, { correct: true, phrase, answers });
@@ -273,6 +274,7 @@ function createHandler(deps) {
     const body = parseBody(event);
     const n = Number(body.number);
     if (!Number.isInteger(n) || n < 1 || n > latestAllowed(event)) return fail(400, 'No such puzzle');
+    const VOICE = daily.voiceFor(n);
     const answers = {};
     answers[VOICE.id] = await deps.signGet(daily.answerKey(n, VOICE.id), SIGNED_URL_SECONDS * 6);
     return respond(200, { phrase: daily.phraseFor(n), answers });
