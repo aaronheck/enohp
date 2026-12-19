@@ -662,7 +662,7 @@ function useCountdown() {
 function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }) {
   const archive = !!puzzle.archive;
   const [status, setStatus] = useState(null);
-  const [showMimics, setShowMimics] = useState(false);
+  const [showMimics, setShowMimics] = useState(true); // open by default: hearing your own takes is the fun part
   const [image, setImage] = useState(null);
   const [micTip, setMicTip] = useState(() => shouldShowMicCard(n));
   const [storyOpen, setStoryOpen] = useState(false);
@@ -746,6 +746,25 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
         </div>
         {days >= 2 && <span className="result-streak">🔥 {days}-day streak</span>}
       </div>
+      {/* Sharing sits right under the card it shares. */}
+      {!IS_ADMIN && (
+        <>
+          {/* Bragging, by where it's going: the group chat (one tap) or a story. */}
+          <div className="brag-row">
+            <button className="btn btn-primary brag-btn" onClick={sendToFriends}>
+              💬 Send to friends
+            </button>
+            <button className="btn btn-ghost brag-btn" onClick={() => setStoryOpen(true)}>
+              📲 Post to your story
+            </button>
+          </div>
+          {status && (
+            <p className="muted center" style={{ marginTop: 8 }}>
+              {status}
+            </p>
+          )}
+        </>
+      )}
 
       <div className="answer-row">
         <div>
@@ -766,20 +785,6 @@ function Solved({ n, state, answers, voice, days, top, mimics, puzzle, onStats }
       {IS_ADMIN && <AdminReview n={n} state={state} />}
       {!IS_ADMIN && (
         <>
-          {/* Bragging, by where it's going: the group chat (one tap) or a story. */}
-          <div className="brag-row">
-            <button className="btn btn-primary brag-btn" onClick={sendToFriends}>
-              💬 Send to friends
-            </button>
-            <button className="btn btn-ghost brag-btn" onClick={() => setStoryOpen(true)}>
-              📲 Post to your story
-            </button>
-          </div>
-          {status && (
-            <p className="muted center" style={{ marginTop: 8 }}>
-              {status}
-            </p>
-          )}
           <StorySheet
             open={storyOpen}
             onClose={() => setStoryOpen(false)}
