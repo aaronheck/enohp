@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './GuessSlots.css';
 
 /**
@@ -18,12 +18,30 @@ export default function GuessSlots({ count, revealed = {}, fresh = [], value, on
   // Which open slot the cursor is in: the last typed word, or the next one after a space.
   const active = Math.min(open.length - 1, value.endsWith(' ') || !value ? typed.length : typed.length - 1);
 
+  // Only a real press of the space key moves to the next blank. iOS sometimes adds a space
+  // by itself (predictive text, or as the keyboard finishes loading), which used to jump the
+  // cursor to the next word mid-word.
+  const lastInput = useRef(null);
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return undefined;
+    const note = (e) => (lastInput.current = { type: e.inputType, data: e.data });
+    el.addEventListener('beforeinput', note);
+    return () => el.removeEventListener('beforeinput', note);
+  }, []);
+
   const change = (e) => {
     let v = e.target.value.replace(/\s+/g, ' ').replace(/^ /, '');
+    const li = lastInput.current;
+    lastInput.current = null;
+    const typedSpace = li && li.type === 'insertText' && li.data === ' ';
+    if (v.endsWith(' ') && !value.endsWith(' ') && v.length > value.length && li && !typedSpace) v = v.trimEnd();
     // No more words than there are open blanks; a space after the last blank does nothing.
     const parts = v.split(' ');
     if (parts.length > open.length) v = parts.slice(0, open.length).join(' ');
-    onChange(v.toLowerCase());
+    // Pass it on as typed: rewriting the box (e.g. lowercasing) makes iOS treat it as a
+    // replacement and misbehave. Words are lowercased for display and sending instead.
+    onChange(v);
   };
 
   let k = 0;
@@ -85,6 +103,7 @@ export function openSlots(count, revealed = {}) {
 
 function splitTyped(value) {
   return String(value || '')
+    .toLowerCase()
     .trim()
     .split(' ')
     .filter(Boolean);
