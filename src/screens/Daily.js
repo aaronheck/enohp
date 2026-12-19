@@ -8,6 +8,7 @@ import {
   MAX_TRIES,
   actionEmoji,
   canMimic,
+  mimicUsed,
   msUntilNextPuzzle,
   getPuzzleState,
   isMindReader,
@@ -246,7 +247,7 @@ function Puzzle({ puzzle, forced }) {
       update({ mimics: index, actions: [...state.actions, 'mimic'] });
       setMimics((prev) => [...prev, { index, blob }]);
       setJustRecorded(index);
-      track('mimic', { puzzle: n, n: index, tries_used: triesUsed({ ...state, mimics: index }) });
+      track('mimic', { puzzle: n, n: index, tries_used: triesUsed({ ...state, mimics: index }), rules: 2 });
       saveMimic(n, index, blob);
       if (IS_ADMIN) uploadMimic(n, blob);
     }
@@ -289,6 +290,7 @@ function Puzzle({ puzzle, forced }) {
           mimics: state.mimics,
           mind_reader: isMindReader(done),
           archive,
+          rules: 2, // 2 = a try is one mimic + one guess (from 2026-12-19)
         });
         setJustSolved(true);
         update({ solved: true, phrase: r.phrase, voice, actions: [...state.actions, 'hit'], ...(archive ? { late: true } : {}) });
@@ -320,7 +322,7 @@ function Puzzle({ puzzle, forced }) {
           // Out of tries: show the answer.
           const rev = await revealDaily(n);
           setAnswers(rev.answers);
-          track('daily_failed', { puzzle: n, mimics: state.mimics });
+          track('daily_failed', { puzzle: n, mimics: state.mimics, rules: 2 });
           sadTrombone();
           if (IS_ADMIN) finishPlay(n, { outcome: 'failed', tries: MAX_TRIES, mimics: state.mimics, actions: next.actions });
           update({ ...next, failed: true, phrase: rev.phrase, voice, ...(archive ? { late: true } : {}) });
@@ -491,7 +493,7 @@ function Puzzle({ puzzle, forced }) {
               Recording · tap to stop
             </>
           ) : state.mimics ? (
-            '🎙 Mimic again (uses a try)'
+            '🎙 Mimic again'
           ) : (
             <>
               <span className="mic-wiggle" aria-hidden="true">
@@ -508,8 +510,8 @@ function Puzzle({ puzzle, forced }) {
               ? 'Go! Copy the sound you just heard.'
               : !heard
                 ? 'Listen to the puzzle first.'
-                : !mimicOk
-                  ? 'Your last try has to be a guess.'
+                : mimicUsed(state)
+                  ? 'One mimic per try. Make a guess, then you can mimic again.'
                   : 'Mimic the puzzle audio to decode the word.'}
         </p>
         <Notice>{recorder.error}</Notice>
@@ -590,13 +592,13 @@ function Puzzle({ puzzle, forced }) {
           </form>
         )}
         <p className={'guesses-left' + (left === 1 ? ' guesses-out' : '')}>
-          {left === 1 ? 'Last try! Make this guess count.' : 'Every guess uses a try, right or wrong.'}
+          {left === 1 ? 'Last try! Make this guess count.' : 'Each try is one mimic and one guess.'}
         </p>
         <Notice>{error}</Notice>
       </div>
 
       <div className="tries-area">
-        <TryDots used={used} max={MAX_TRIES} note="Guesses and mimics cost tries." />
+        <TryDots used={used} max={MAX_TRIES} note="Each try: one mimic, one guess." />
       </div>
       <div className="spacer" />
       {!IS_ADMIN && (

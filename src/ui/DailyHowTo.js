@@ -8,7 +8,7 @@ import { ReactComponent as Mimic } from './art/turn-slide-4.svg';
 function TriesArt() {
   return (
     <div className="tries-art">
-      <TryDots used={2} max={5} note="Guesses and mimics cost tries." />
+      <TryDots used={2} max={5} note="Each try: one mimic, one guess." />
     </div>
   );
 }
@@ -31,7 +31,7 @@ const SLIDES = [
   },
   {
     title: 'You have 5 tries',
-    body: 'Every guess uses a try. Your first mimic is free, but each one after that uses a try. Run out and you lose your streak.',
+    body: 'Each try is one mimic and one guess. Wrong guess? Mimic again and take another shot. Run out and you lose your streak.',
     art: <TriesArt />,
   },
 ];

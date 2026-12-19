@@ -6,25 +6,26 @@ beforeEach(() => localStorage.clear());
 const st = (over) => ({ mimics: 0, guesses: [], actions: [], solved: true, failed: false, ...over });
 const live = (over) => st({ solved: false, ...over });
 
-test('tries: every guess (incl. the right one) and every mimic after the first', () => {
+test('tries: one per guess (incl. the right one); each try includes a mimic', () => {
   expect(triesUsed(st({}))).toBe(1);
   expect(triesUsed(st({ mimics: 1 }))).toBe(1);
-  expect(triesUsed(st({ mimics: 3 }))).toBe(3);
-  expect(triesUsed(st({ mimics: 2, guesses: ['a'] }))).toBe(3);
+  expect(triesUsed(st({ mimics: 3, guesses: ['a', 'b'] }))).toBe(3); // mimics are part of a try, not extra
+  expect(triesUsed(st({ mimics: 2, guesses: ['a'] }))).toBe(2);
   expect(triesUsed(live({ guesses: ['a', 'b'] }))).toBe(2);
 });
 
 test('score is N/5, or X/5 when out of tries', () => {
   expect(score(st({}))).toBe('1/5');
-  expect(score(st({ mimics: 2, guesses: ['a'] }))).toBe('3/5');
+  expect(score(st({ mimics: 2, guesses: ['a'] }))).toBe('2/5');
   expect(score(st({ solved: false, failed: true, guesses: ['a', 'b', 'c', 'd', 'e'] }))).toBe('X/5');
 });
 
-test('a mimic can never be the 5th try; the first mimic is always allowed', () => {
-  expect(canMimic(live({ guesses: ['a', 'b', 'c', 'd'] }))).toBe(true); // 4 used, first mimic is free
-  expect(canMimic(live({ mimics: 1, guesses: ['a', 'b', 'c', 'd'] }))).toBe(false); // would be try 5
-  expect(canMimic(live({ mimics: 4 }))).toBe(true); // 3 used -> 4
-  expect(canMimic(live({ mimics: 5 }))).toBe(false); // 4 used
+test('one mimic per try: record, guess, then you can record again', () => {
+  expect(canMimic(live({}))).toBe(true); // try 1's mimic
+  expect(canMimic(live({ mimics: 1 }))).toBe(false); // one mimic per try: guess first
+  expect(canMimic(live({ mimics: 1, guesses: ['a'] }))).toBe(true); // try 2's mimic
+  expect(canMimic(live({ mimics: 4, guesses: ['a', 'b', 'c', 'd'] }))).toBe(true); // try 5 still gets its mimic
+  expect(canMimic(live({ mimics: 5, guesses: ['a', 'b', 'c', 'd'] }))).toBe(false);
   expect(canMimic(st({}))).toBe(false); // solved
 });
 
@@ -44,7 +45,7 @@ test('streak counts consecutive solved days and survives an unsolved today', () 
 
 test('share text has the score and the trail, never the answer', () => {
   const text = shareText(12, st({ mimics: 2, guesses: ['x'], actions: ['mimic', 'miss', 'mimic', 'hit'], phrase: 'peanut butter' }), 'https://yelnatsgame.com');
-  expect(text).toBe('Yelnats Daily #12\n💪 Great · solved in 3 tries\n🎙❌🎙✅\nhttps://yelnatsgame.com');
+  expect(text).toBe('Yelnats Daily #12\n🔥 Brilliant · solved in 2 tries\n🎙❌🎙✅\nhttps://yelnatsgame.com');
   expect(shareText(12, st({ actions: ['hit'] }), null, 4)).toBe('Yelnats Daily #12\n🤯 Mind reader · first guess, no mimic\n✅\n🔥 4-day streak');
   expect(text).not.toMatch(/peanut/);
 });
@@ -58,7 +59,7 @@ test('first-timer detection and plurals', () => {
 
 test('mind reader: first guess right, no mimic', () => {
   expect(isMindReader(st({}))).toBe(true);
-  expect(isMindReader(st({ mimics: 1 }))).toBe(false); // even the free mimic counts
+  expect(isMindReader(st({ mimics: 1 }))).toBe(false); // even one mimic counts
   expect(isMindReader(st({ guesses: ['a'] }))).toBe(false);
   expect(shareText(3, st({ actions: ['hit'] }), 'u')).toBe('Yelnats Daily #3\n🤯 Mind reader · first guess, no mimic\nu'.replace('\nu', '\n✅\nu'));
 });

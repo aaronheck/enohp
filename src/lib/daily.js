@@ -52,21 +52,21 @@ export function streak(today) {
 
 export const MAX_TRIES = 5;
 
-/** Tries used: every guess (right or wrong), and every mimic after the first (which is free). */
-export function triesUsed(state) {
-  return state.guesses.length + (state.solved ? 1 : 0) + Math.max(0, state.mimics - 1);
-}
-
-/** What the next mimic would cost (the first one is free). */
-export const mimicCost = (state) => (state.mimics >= 1 ? 1 : 0);
-
 /**
- * A mimic is allowed unless it would use up the last try: the 5th try must be a
- * guess, otherwise you'd spend it on a mimic you can't use.
+ * Tries used. A try is one guess, and each try comes with one mimic (recording) before
+ * it, so mimics never cost anything on their own: 5 tries = up to 5 mimics + 5 guesses.
  */
-export function canMimic(state) {
-  return !state.solved && !state.failed && triesUsed(state) + mimicCost(state) < MAX_TRIES;
+export function triesUsed(state) {
+  return state.guesses.length + (state.solved ? 1 : 0);
 }
+
+/** One mimic per try: you can record again once you've used this try's guess. */
+export function canMimic(state) {
+  return !state.solved && !state.failed && state.mimics < triesUsed(state) + 1 && triesUsed(state) < MAX_TRIES;
+}
+
+/** This try's mimic is used up (the next one comes after a guess). */
+export const mimicUsed = (state) => !state.solved && !state.failed && state.mimics >= triesUsed(state) + 1;
 
 /** Solved on the very first guess without mimicking. */
 export function isMindReader(state) {
