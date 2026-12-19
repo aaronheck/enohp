@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Daily puzzle audio with OpenAI text-to-speech (gpt-4o-mini-tts): slow, over-enunciated,
-a short pause between every word. Saved as voice id "Cedar" (the site's voice from #26).
+a short pause between every word. Saved as voice id "Cedar" (the site's voice from #25).
 
 For each puzzle it makes up to 3 takes with Cedar and keeps the first that passes:
   - a real pause between every pair of words (ffmpeg silencedetect)

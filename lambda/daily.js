@@ -16,9 +16,9 @@ const VOICES = [
   { id: 'Cedar', label: 'Cedar' }, // OpenAI, slow and clearly enunciated (scripts/generate-daily-openai.py)
 ];
 
-// The site plays one voice per puzzle: Kevin (Polly) up to #25, Cedar from #26 (clearer).
+// The site plays one voice per puzzle: Kevin (Polly) up to #24, Cedar from #25 (clearer).
 // DAILY_CEDAR_FROM overrides the first Cedar puzzle; 0 = Kevin everywhere (instant rollback).
-const CEDAR_FROM = process.env.DAILY_CEDAR_FROM !== undefined ? Number(process.env.DAILY_CEDAR_FROM) : 26;
+const CEDAR_FROM = process.env.DAILY_CEDAR_FROM !== undefined ? Number(process.env.DAILY_CEDAR_FROM) : 25;
 function voiceFor(n) {
   const id = CEDAR_FROM > 0 && n >= CEDAR_FROM ? 'Cedar' : 'Kevin';
   return VOICES.find((v) => v.id === id);
